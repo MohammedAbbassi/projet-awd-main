@@ -1,7 +1,7 @@
 package com.startup.builder.entity;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDate;
@@ -25,6 +25,6 @@ public class ProjectGoal {
     private StartupProject project;
 
     @OneToMany(mappedBy = "goal", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference("goal-tasks")
+    @JsonIgnore
     private List<ProjectTask> tasks = new ArrayList<>();
 }

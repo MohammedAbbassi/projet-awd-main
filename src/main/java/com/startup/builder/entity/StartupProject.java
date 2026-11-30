@@ -1,6 +1,6 @@
 package com.startup.builder.entity;
 
-import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -21,14 +21,14 @@ public class StartupProject {
     private LocalDateTime createdAt = LocalDateTime.now();
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference("project-ideas")
+    @JsonIgnore
     private List<BusinessIdea> businessIdeas = new ArrayList<>();
 
     @OneToOne(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference("project-plan")
+    @JsonIgnore
     private BusinessPlan businessPlan;
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference("project-goals")
+    @JsonIgnore
     private List<ProjectGoal> goals = new ArrayList<>();
 }

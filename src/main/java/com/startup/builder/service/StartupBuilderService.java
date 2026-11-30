@@ -32,7 +32,10 @@ public class StartupBuilderService {
     }
 
     public StartupProject saveProject(StartupProject p) { return projects.save(p); }
-    public void deleteProject(Long id) { projects.deleteById(id); }
+    public void deleteProject(Long id) {
+        StartupProject project = project(id);
+        projects.delete(project);
+    }
 
     public List<BusinessIdea> ideas(Long projectId) { return ideas.findByProjectId(projectId); }
 
@@ -51,7 +54,11 @@ public class StartupBuilderService {
         return ideas.save(idea);
     }
 
-    public void deleteIdea(Long id) { ideas.deleteById(id); }
+    public void deleteIdea(Long id) {
+        BusinessIdea idea = ideas.findById(id).orElseThrow(() ->
+                new IllegalArgumentException("Business idea not found: " + id));
+        ideas.delete(idea);
+    }
 
     public BusinessPlan plan(Long projectId) {
         return plans.findByProjectId(projectId).orElseThrow(() ->
@@ -63,6 +70,11 @@ public class StartupBuilderService {
         plans.findByProjectId(projectId).ifPresent(old -> input.setId(old.getId()));
         input.setProject(p);
         return plans.save(input);
+    }
+
+    public void deletePlan(Long projectId) {
+        BusinessPlan plan = plan(projectId);
+        plans.delete(plan);
     }
 
     public List<ProjectGoal> goals(Long projectId) { return goals.findByProjectId(projectId); }
@@ -89,6 +101,12 @@ public class StartupBuilderService {
         return goals.save(goal);
     }
 
+    public void deleteGoal(Long id) {
+        ProjectGoal goal = goals.findById(id).orElseThrow(() ->
+                new IllegalArgumentException("Project goal not found: " + id));
+        goals.delete(goal);
+    }
+
     public List<ProjectTask> tasks(Long goalId) { return tasks.findByGoalId(goalId); }
 
     public ProjectTask addTask(Long goalId, ProjectTask task) {
@@ -113,5 +131,11 @@ public class StartupBuilderService {
                 new IllegalArgumentException("Project task not found: " + id));
         task.setStatus("COMPLETED");
         return tasks.save(task);
+    }
+
+    public void deleteTask(Long id) {
+        ProjectTask task = tasks.findById(id).orElseThrow(() ->
+                new IllegalArgumentException("Project task not found: " + id));
+        tasks.delete(task);
     }
 }

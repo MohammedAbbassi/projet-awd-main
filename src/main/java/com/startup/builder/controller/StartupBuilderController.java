@@ -17,7 +17,6 @@ public class StartupBuilderController {
         this.service = service;
     }
 
-    // StartupProject
     @GetMapping("/projects")
     public List<StartupProject> allProjects() { return service.allProjects(); }
 
@@ -40,7 +39,6 @@ public class StartupBuilderController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteProject(@PathVariable Long id) { service.deleteProject(id); }
 
-    // BusinessIdea
     @GetMapping("/projects/{id}/ideas")
     public List<BusinessIdea> ideas(@PathVariable Long id) { return service.ideas(id); }
 
@@ -59,7 +57,6 @@ public class StartupBuilderController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteIdea(@PathVariable Long id) { service.deleteIdea(id); }
 
-    // BusinessPlan (one plan per project)
     @GetMapping("/projects/{id}/plan")
     public BusinessPlan plan(@PathVariable Long id) { return service.plan(id); }
 
@@ -74,7 +71,10 @@ public class StartupBuilderController {
         return service.savePlan(id, plan);
     }
 
-    // ProjectGoal
+    @DeleteMapping("/projects/{id}/plan")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deletePlan(@PathVariable Long id) { service.deletePlan(id); }
+
     @GetMapping("/projects/{id}/goals")
     public List<ProjectGoal> goals(@PathVariable Long id) { return service.goals(id); }
 
@@ -92,7 +92,10 @@ public class StartupBuilderController {
     @PatchMapping("/goals/{id}/complete")
     public ProjectGoal completeGoal(@PathVariable Long id) { return service.completeGoal(id); }
 
-    // ProjectTask
+    @DeleteMapping("/goals/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteGoal(@PathVariable Long id) { service.deleteGoal(id); }
+
     @GetMapping("/goals/{id}/tasks")
     public List<ProjectTask> tasks(@PathVariable Long id) { return service.tasks(id); }
 
@@ -109,4 +112,8 @@ public class StartupBuilderController {
 
     @PatchMapping("/tasks/{id}/complete")
     public ProjectTask completeTask(@PathVariable Long id) { return service.completeTask(id); }
+
+    @DeleteMapping("/tasks/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteTask(@PathVariable Long id) { service.deleteTask(id); }
 }
