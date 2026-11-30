@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: api-gateway
+
+server:
+  port: 8085
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+
+spring:
+  cloud:
+    gateway:
+      routes:
+        # OpenAPI spec of the Analytics Service, exposed at /analytics/v3/api-docs
+        # (path prefix stripped so the service answers with its own /v3/api-docs)
+        - id: analytics-api-docs
+          uri: lb://analytics-service
+          predicates:
+            - Path=/analytics/v3/api-docs
+          filters:
+            - RewritePath=/analytics(?<rest>.*), $\{rest}
+        # Business routes: forwarded as-is to the Analytics Service
+        - id: ANALYTICS-SERVICE
+          uri: lb://analytics-service
+          predicates:
+            - Path=/analytics/**, /reports/**
+
+springdoc:
+  swagger-ui:
+    urls:
+      - name: Analytics Service
+        url: /analytics/v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: always

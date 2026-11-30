@@ -1,0 +1,9 @@
+target/
+*.class
+.mvn/
+.idea/
+*.iml
+.DS_Store
+application-local.properties
+.vscode/
+*.log
