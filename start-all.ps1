@@ -12,13 +12,15 @@ function Start-ServiceWindow($title, $folder, $command) {
 Start-ServiceWindow "Eureka Server - 8761" "eureka-server" "..\mvnw.cmd spring-boot:run"
 Start-Sleep -Seconds 10
 Start-ServiceWindow "Startup Builder Service - 8085" "." ".\mvnw.cmd spring-boot:run"
-Start-Sleep -Seconds 7
+Start-Sleep -Seconds 5
+Start-ServiceWindow "Brand Studio Service - 8086" "brand-studio-service" "..\mvnw.cmd spring-boot:run"
+Start-Sleep -Seconds 5
 Start-ServiceWindow "Startup API Gateway - 8080" "api-gateway" "..\mvnw.cmd spring-boot:run"
 
 Write-Host ""
-Write-Host "Started Eureka, Startup Builder and API Gateway in separate windows."
-Write-Host "Eureka:       http://localhost:8761"
-Write-Host "Gateway:      http://localhost:8080"
-Write-Host "Swagger UI:   http://localhost:8080/swagger-ui.html"
-Write-Host "Direct API:   http://localhost:8085/api/projects"
-Write-Host "Gateway API:  http://localhost:8080/STARTUP-BUILDER/projects"
+Write-Host "Started Eureka, Startup Builder, Brand Studio and API Gateway in separate windows."
+Write-Host "Eureka:          http://localhost:8761"
+Write-Host "Gateway:         http://localhost:8080"
+Write-Host "Swagger UI:      http://localhost:8080/swagger-ui.html"
+Write-Host "Startup Builder: http://localhost:8080/STARTUP-BUILDER/projects"
+Write-Host "Brand Studio:    http://localhost:8080/BRAND-STUDIO/brands"
