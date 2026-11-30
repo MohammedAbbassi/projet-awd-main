@@ -8,6 +8,7 @@
         <groupId>com.tijara360</groupId>
         <artifactId>projet-awd-main</artifactId>
         <version>1.0.0</version>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
 
     <artifactId>analytics-service</artifactId>

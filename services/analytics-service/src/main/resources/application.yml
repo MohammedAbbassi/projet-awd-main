@@ -2,29 +2,11 @@ spring:
   application:
     name: analytics-service
 
-server:
-  port: 8087
-
-# --- Eureka Discovery Configuration (SOP-103) ---
-eureka:
-  client:
-    service-url:
-      defaultZone: http://localhost:8761/eureka/
-    register-with-eureka: true
-    fetch-registry: true
-    healthcheck:
-      enabled: true
-  instance:
-    prefer-ip-address: true
-    lease-renewal-interval-in-seconds: 30
-    lease-expiration-in-seconds: 90
-
-# --- Database-per-Service isolation: analytics_db ---
-spring:
+  # --- Database-per-Service isolation: analytics_db ---
   datasource:
     url: jdbc:mysql://localhost:3306/analytics_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
     username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:root}
+    password: ${MYSQL_PASSWORD:password}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
@@ -38,6 +20,26 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+
+server:
+  port: 8087
+
+# --- Eureka Discovery Configuration (SOP-103) ---
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+    healthcheck:
+      enabled: true
+  instance:
+    # Co-located stack (mail01): always advertise loopback so peers on this
+    # host never resolve a VPN/virtual-adapter IP (e.g. 169.254.x.x).
+    prefer-ip-address: true
+    ip-address: 127.0.0.1
+    lease-renewal-interval-in-seconds: 30
+    lease-expiration-in-seconds: 90
 
 # --- Observability (SOP-103) ---
 management:

@@ -3,7 +3,6 @@ package com.tijara360.analytics.service;
 import com.tijara360.analytics.domain.AnalyticsData;
 import com.tijara360.analytics.domain.DataSource;
 import com.tijara360.analytics.domain.KPI;
-import com.tijara360.analytics.dto.Events;
 import com.tijara360.analytics.repository.AnalyticsDataRepository;
 import com.tijara360.analytics.repository.DataSourceRepository;
 import com.tijara360.analytics.repository.KPIRepository;
@@ -13,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Writes raw analytics rows and recalculates KPIs whenever a business event
@@ -35,62 +35,65 @@ public class EventIngestionService {
         this.dataSourceRepository = dataSourceRepository;
     }
 
-    @Transactional
-    public void ingestOrderCreated(Events.OrderCreated event) {
-        dataRepository.save(new AnalyticsData(
-                "ORDER_PLACED", event.totalAmount(), event.storeId()));
+    /** One sold product line extracted from an OrderCreated event. */
+    public record ProductSale(String productName, int quantity, double unitPrice) {
+    }
 
-        if (event.items() != null) {
-            for (Events.OrderItem item : event.items()) {
-                AnalyticsData sold = new AnalyticsData(
-                        "PRODUCT_SOLD", (double) item.quantity(), event.storeId());
+    @Transactional
+    public void ingestOrderCreated(long storeId, double totalAmount,
+                                   List<ProductSale> items, LocalDateTime occurredAt) {
+        LocalDateTime at = occurredAt != null ? occurredAt : LocalDateTime.now();
+
+        AnalyticsData order = new AnalyticsData("ORDER_PLACED", totalAmount, storeId);
+        order.setCollectedAt(at);
+        dataRepository.save(order);
+
+        if (items != null) {
+            for (ProductSale item : items) {
+                AnalyticsData sold = new AnalyticsData("PRODUCT_SOLD", (double) item.quantity(), storeId);
                 sold.setSourceReference(item.productName());
-                sold.setCollectedAt(event.occurredAt() != null ? event.occurredAt() : LocalDateTime.now());
+                sold.setCollectedAt(at);
                 dataRepository.save(sold);
             }
         }
 
         touchDataSource("order-service", "RABBITMQ_EVENT");
-        recalculateStoreKpis(event.storeId());
-        log.debug("OrderCreated ingested for store {}", event.storeId());
+        recalculateStoreKpis(storeId);
+        log.debug("OrderCreated ingested for store {}", storeId);
     }
 
     @Transactional
-    public void ingestUserRegistered(Events.UserRegistered event) {
+    public void ingestUserRegistered(long userId) {
         dataRepository.save(new AnalyticsData("USER_REGISTERED", 1.0, null));
         touchDataSource("auth-service", "RABBITMQ_EVENT");
         recalculateGlobalKpi("TOTAL_USERS", "users");
-        log.debug("UserRegistered ingested: userId={}", event.userId());
+        log.debug("UserRegistered ingested: userId={}", userId);
     }
 
     @Transactional
-    public void ingestPostPublished(Events.PostPublished event) {
-        dataRepository.save(new AnalyticsData("POST_PUBLISHED", 1.0, event.storeId()));
+    public void ingestPostPublished(long postId, long storeId) {
+        dataRepository.save(new AnalyticsData("POST_PUBLISHED", 1.0, storeId));
         touchDataSource("marketing-studio-service", "RABBITMQ_EVENT");
-        recalculateStoreKpis(event.storeId());
-        log.debug("PostPublished ingested: postId={}", event.postId());
+        recalculateStoreKpis(storeId);
+        log.debug("PostPublished ingested: postId={}, storeId={}", postId, storeId);
     }
 
     private void recalculateStoreKpis(Long storeId) {
-        if (storeId == null) {
+        if (storeId == 0) {
             return;
         }
-        LocalDateTime monthStart = LocalDateStart.monthStart();
+        LocalDateTime monthStart = LocalDateTime.now()
+                .withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withNano(0);
 
-        double revenue = dataRepository.findAll().stream()
+        List<AnalyticsData> monthOrders = dataRepository.findAll().stream()
                 .filter(d -> "ORDER_PLACED".equals(d.getDataType()))
-                .filter(d -> storeId.equals(d.getStoreId()))
+                .filter(d -> storeId == 0 || storeId.equals(d.getStoreId()))
                 .filter(d -> !d.getCollectedAt().isBefore(monthStart))
-                .mapToDouble(AnalyticsData::getValue)
-                .sum();
-        long orders = dataRepository.findAll().stream()
-                .filter(d -> "ORDER_PLACED".equals(d.getDataType()))
-                .filter(d -> storeId.equals(d.getStoreId()))
-                .filter(d -> !d.getCollectedAt().isBefore(monthStart))
-                .count();
+                .toList();
 
+        double revenue = monthOrders.stream().mapToDouble(AnalyticsData::getValue).sum();
         upsertKpi(storeId, "MONTHLY_REVENUE", revenue, "TND");
-        upsertKpi(storeId, "ORDER_VOLUME", (double) orders, "orders");
+        upsertKpi(storeId, "ORDER_VOLUME", (double) monthOrders.size(), "orders");
     }
 
     private void recalculateGlobalKpi(String metricName, String unit) {
@@ -114,15 +117,5 @@ public class EventIngestionService {
                 .orElseGet(() -> new DataSource(serviceName, sourceType));
         source.setLastSyncedAt(LocalDateTime.now());
         dataSourceRepository.save(source);
-    }
-
-    /** Small helper to keep month-start calculation in one place. */
-    static final class LocalDateStart {
-        private LocalDateStart() {
-        }
-
-        static LocalDateTime monthStart() {
-            return LocalDateTime.now().withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withNano(0);
-        }
     }
 }
