@@ -2,19 +2,6 @@ spring:
   application:
     name: api-gateway
 
-server:
-  port: 8085
-
-eureka:
-  client:
-    service-url:
-      defaultZone: http://localhost:8761/eureka/
-    register-with-eureka: true
-    fetch-registry: true
-  instance:
-    prefer-ip-address: true
-
-spring:
   cloud:
     gateway:
       routes:
@@ -31,6 +18,19 @@ spring:
           uri: lb://analytics-service
           predicates:
             - Path=/analytics/**, /reports/**
+
+server:
+  port: 8085
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    ip-address: 127.0.0.1
 
 springdoc:
   swagger-ui:
