@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # Base de donnees PostgreSQL pour Identity Service
+  postgres-identity:
+    image: postgres:16-alpine
+    container_name: awd-postgres-identity
+    environment:
+      POSTGRES_DB: identitydb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata_identity:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # Cache & Sessions Redis (pour la revocation rapide des JWT/Refresh Tokens)
+  redis:
+    image: redis:7-alpine
+    container_name: awd-redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+  # Base de donnees MySQL pour Order & Inventory Service
+  mysql-order-inventory:
+    image: mysql:8.4
+    container_name: awd-mysql-order-inventory
+    environment:
+      MYSQL_DATABASE: orderinventorydb
+      MYSQL_ROOT_PASSWORD: password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysqldata_order_inventory:/var/lib/mysql
+    restart: unless-stopped
+
+  # Message Broker RabbitMQ avec console d'administration
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: awd-rabbitmq
+    ports:
+      - "5672:5672"     # Protocole AMQP
+      - "15672:15672"   # Console web http://localhost:15672 (guest/guest)
+    restart: unless-stopped
+
+volumes:
+  pgdata_identity:
+  mysqldata_order_inventory:

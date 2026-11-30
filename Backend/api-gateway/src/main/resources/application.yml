@@ -1,0 +1,224 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+      routes:
+        # 1. Identity & Access Service
+        - id: IDENTITY-SERVICE
+          uri: lb://identity-service
+          predicates:
+            - Path=/api/v1/auth/**, /api/v1/users/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: identityCB
+                fallbackUri: forward:/fallback/identity
+
+        - id: IDENTITY-SWAGGER
+          uri: lb://identity-service
+          predicates:
+            - Path=/v3/api-docs/identity
+          filters:
+            - SetPath=/v3/api-docs
+
+        # 2. Startup Builder Service
+        - id: STARTUP-SERVICE
+          uri: lb://startup-service
+          predicates:
+            - Path=/api/v1/projects/**, /api/v1/milestones/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: startupCB
+                fallbackUri: forward:/fallback/startup
+
+        - id: STARTUP-SWAGGER
+          uri: lb://startup-service
+          predicates:
+            - Path=/v3/api-docs/startup
+          filters:
+            - SetPath=/v3/api-docs
+
+        # 3. Brand Studio Service
+        - id: BRAND-SERVICE
+          uri: lb://brand-service
+          predicates:
+            - Path=/api/v1/brands/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: brandCB
+                fallbackUri: forward:/fallback/brand
+
+        - id: BRAND-SWAGGER
+          uri: lb://brand-service
+          predicates:
+            - Path=/v3/api-docs/brand
+          filters:
+            - SetPath=/v3/api-docs
+
+        # 4. Store Manager Service
+        - id: STORE-SERVICE
+          uri: lb://store-service
+          predicates:
+            - Path=/api/v1/stores/**, /api/v1/products/**, /api/v1/categories/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: storeCB
+                fallbackUri: forward:/fallback/store
+
+        - id: STORE-SWAGGER
+          uri: lb://store-service
+          predicates:
+            - Path=/v3/api-docs/store
+          filters:
+            - SetPath=/v3/api-docs
+
+        # 5. Order & Inventory Service
+        - id: ORDER-INVENTORY-SERVICE
+          uri: lb://order-inventory-service
+          predicates:
+            - Path=/api/v1/orders/**, /api/v1/stock/**, /api/v1/inventory/**, /api/v1/deliveries/**, /api/v1/movements/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: orderInventoryCB
+                fallbackUri: forward:/fallback/order-inventory
+
+        - id: ORDER-INVENTORY-SWAGGER
+          uri: lb://order-inventory-service
+          predicates:
+            - Path=/v3/api-docs/order-inventory
+          filters:
+            - SetPath=/v3/api-docs
+
+        # 6. Marketing Studio Service
+        - id: MARKETING-SERVICE
+          uri: lb://marketing-service
+          predicates:
+            - Path=/api/v1/campaigns/**, /api/v1/posts/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: marketingCB
+                fallbackUri: forward:/fallback/marketing
+
+        - id: MARKETING-SWAGGER
+          uri: lb://marketing-service
+          predicates:
+            - Path=/v3/api-docs/marketing
+          filters:
+            - SetPath=/v3/api-docs
+
+        # 7. Analytics Service
+        - id: ANALYTICS-SERVICE
+          uri: lb://analytics-service
+          predicates:
+            - Path=/api/v1/analytics/**, /api/v1/reports/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: analyticsCB
+                fallbackUri: forward:/fallback/analytics
+
+        - id: ANALYTICS-SWAGGER
+          uri: lb://analytics-service
+          predicates:
+            - Path=/v3/api-docs/analytics
+          filters:
+            - SetPath=/v3/api-docs
+
+        # 8. AI Business Assistant Service
+        - id: AI-ASSISTANT-SERVICE
+          uri: lb://ai-assistant-service
+          predicates:
+            - Path=/api/v1/conversations/**, /api/v1/assistant/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: aiAssistantCB
+                fallbackUri: forward:/fallback/ai-assistant
+
+        - id: AI-ASSISTANT-SWAGGER
+          uri: lb://ai-assistant-service
+          predicates:
+            - Path=/v3/api-docs/ai-assistant
+          filters:
+            - SetPath=/v3/api-docs
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+
+# Configuration Resilience4j (Circuit Breaker + Timeout)
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 5s
+
+# Documentation agregee Swagger UI
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    urls-primary-name: Order & Inventory Service
+    urls:
+      - name: Order & Inventory Service
+        url: /v3/api-docs/order-inventory
+
+# Observabilite & Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,gateway
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      enabled: true
+
+# Logs de Load Balancing et Gateway
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    com.esprit.awd.gateway: INFO
