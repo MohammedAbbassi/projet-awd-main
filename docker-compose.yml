@@ -1,0 +1,15 @@
+services:
+  mysql-store:
+    image: mysql:8.4
+    container_name: tijara-store-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: tijara_store
+    ports: ["3307:3306"]
+    volumes: ["store-data:/var/lib/mysql"]
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: tijara-rabbitmq
+    ports: ["5672:5672", "15672:15672"]
+volumes:
+  store-data:
