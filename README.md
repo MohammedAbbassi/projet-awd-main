@@ -42,8 +42,19 @@ Teammates integrate with `git checkout develop && git merge Analytics-Service`.
 
 **Step 1 — Infrastructure datastores**
 
+The co-located team infrastructure already provides both datastores
+(`awd-mysql-order-inventory` on 3306, `awd-rabbitmq` on 5672/15672):
+
 ```bash
-docker compose up -d        # MySQL (3306, db analytics_db auto-created) + RabbitMQ (5672/15672)
+docker ps    # verify awd-mysql-order-inventory and awd-rabbitmq are Up
+```
+
+The `analytics_db` database is created automatically on first connection
+(`createDatabaseIfNotExist=true`). If the shared containers are *not* running,
+bring up standalone ones instead (must be stopped first if ports conflict):
+
+```bash
+docker compose up -d        # MySQL (3306, db analytics_db) + RabbitMQ (5672/15672)
 ```
 
 **Step 2 — Eureka Discovery Server (8761)**
