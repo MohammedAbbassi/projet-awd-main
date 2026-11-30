@@ -1,0 +1,118 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "Atelier API Gateway - Module AWD ESPRIT",
+    "description": "Collection de tests d'integration pour l'Atelier 6 (Chapitre 5: API Gateway) passant exclusivement par la Gateway (http://localhost:8085)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. S'authentifier - Login (Porteur Debutant)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"beginner@esprit.tn\",\n  \"password\": \"password123\"\n}"
+        },
+        "url": {
+          "raw": "http://localhost:8085/api/v1/auth/login",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8085",
+          "path": ["api", "v1", "auth", "login"]
+        },
+        "description": "Appel d'authentification passant a travers l'API Gateway avec load balancing vers identity-service"
+      }
+    },
+    {
+      "name": "2. Inscription nouvel utilisateur",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"newuser@esprit.tn\",\n  \"password\": \"password123\",\n  \"role\": \"ROLE_USER\",\n  \"firstName\": \"Mohamed\",\n  \"lastName\": \"Abbassi\",\n  \"phone\": \"+216 22 333 444\"\n}"
+        },
+        "url": {
+          "raw": "http://localhost:8085/api/v1/auth/register",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8085",
+          "path": ["api", "v1", "auth", "register"]
+        }
+      }
+    },
+    {
+      "name": "3. Recuperer son profil (avec Token JWT)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt_token}}"
+          }
+        ],
+        "url": {
+          "raw": "http://localhost:8085/api/v1/users/me",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8085",
+          "path": ["api", "v1", "users", "me"]
+        }
+      }
+    },
+    {
+      "name": "4. Actuator Health (API Gateway)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8085/actuator/health",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8085",
+          "path": ["actuator", "health"]
+        }
+      }
+    },
+    {
+      "name": "5. Portail Swagger unifie (Gateway)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8085/swagger-ui.html",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8085",
+          "path": ["swagger-ui.html"]
+        }
+      }
+    },
+    {
+      "name": "6. Test Circuit Breaker Fallback (Microservice arrete)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8085/fallback/identity",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8085",
+          "path": ["fallback", "identity"]
+        }
+      }
+    }
+  ]
+}
