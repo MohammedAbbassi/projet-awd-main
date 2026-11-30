@@ -1,102 +1,74 @@
-# Tijara360 — Analytics Service Microservices Migration & Git Integration
+# Plateforme SaaS All-in-One pour Entrepreneurs et Vendeurs en Ligne
+> **Projet AWD — Architecture Orientée Microservices (Validation Intermédiaire — Séance 4)**
 
-Implementation of the SOP document
-`Standard Operating Procedures & Guidelines_ Analytics Service Microservices Migration & Git Integration.md`.
+Une plateforme web SaaS B2B/B2C tout-en-un destinée aux personnes souhaitant lancer une activité (porteurs de projet / débutants) et aux commerçants vendant déjà via les réseaux sociaux (Instagram, Facebook, TikTok). Elle centralise la structuration de projet, la création de marque, la boutique, les commandes, les stocks, le marketing, l'analytique et l'assistance IA.
 
-## Architecture (co-located on the host, per mail01)
+---
 
-| Component | Technology | Port | Role |
-|---|---|---|---|
-| Service Discovery | Netflix Eureka Server | **8761** | Centralized instance registry (heartbeats every 30s) |
-| API Gateway | Spring Cloud API Gateway | **8085** | Single edge entry point, `lb://analytics-service` routing + aggregated Swagger UI |
-| Analytics Service | Spring Boot 3.2 + MySQL | **8087** | Dashboards, reports, KPI calculations (`analytics_db`) |
-| Observability | Spring Boot Actuator | `/actuator/health` | MySQL + service health relayed to Eureka |
-| Message Broker | RabbitMQ | 5672 / 15672 | Consumes `OrderCreated`, `UserRegistered`, `PostPublished` |
-| API Contracts | springdoc-openapi 2.5.0 | `/v3/api-docs` | Aggregated at the Gateway |
+## Répartition de l'Équipe & Responsabilités
 
-## REST contract
+| Membre | Pôle & Microservices | Responsabilités Clés |
+| :--- | :--- | :--- |
+| **Membre 1** | **Architecture & Identity** | Architecture globale, API Gateway, `identity-service` (inscription/connexion, profils, rôles RBAC, sécurité et sessions) |
+| **Membre 2** | **Startup & Brand** | `startup-service` (projets de création, objectifs, étapes, tâches) et `brand-service` (identité de marque, logos, ressources visuelles) |
+| **Membre 3** | **Store & Operations** | `store-service` (boutiques, catalogue produits, prix) et `order-inventory-service` (commandes, mouvements et alertes de stock) |
+| **Membre 4** | **Marketing, Analytics & AI** | `marketing-service` (campagnes, calendrier éditorial), `analytics-service` (indicateurs) et `ai-assistant-service` (assistant IA) |
 
-| Method | Endpoint | Params / Body | Success | Errors |
-|---|---|---|---|---|
-| GET | `/analytics/dashboard` | `?storeId=&period=` | 200 `{revenue, orders, topProducts}` | 400, 401 |
-| GET | `/analytics/sales` | `?from=&to=&groupBy=` | 200 time-series array | 400, 401 |
-| POST | `/reports` | `{"type","period"}` | **202** `{reportId, status}` | 400, 401 |
-| GET | `/reports/{id}` | path variable | 200 detailed report | 404 |
+---
 
-Authentication: `Authorization: Bearer tijara360-dev-token`
-(override with env var / `analytics.security.token`).
+## Architecture Globale du Système
 
-## Git workflow (SOP-105)
+L'architecture suit le principe **Database per Service**, avec un point d'entrée unique via l'**API Gateway** et un bus d'événements asynchrones (**RabbitMQ / Kafka**) pour le découplage entre services :
 
-```bash
-git checkout develop && git pull origin develop
-git checkout -b Analytics-Service
-git add services/analytics-service/
-git commit -m "feat(analytics): add REST controllers, Eureka client registration and OpenAPI specs"
-git push -u origin Analytics-Service
+![Architecture Globale](Documentation/Diagrams/architecture_globale.svg)
+
+---
+
+## Organisation Générale du Dépôt Git
+
+```
+projet-awd-main/
+├── Backend/                               # Code source des microservices & API Gateway
+│   ├── api-gateway/                       # Routage, authentification & limitation de débit
+│   ├── identity-service/                  # Comptes, profils, rôles & permissions
+│   ├── startup-service/                   # Projets de création, étapes & tâches
+│   ├── brand-service/                     # Identité de marque & gestion des médias
+│   ├── store-service/                     # Boutiques & catalogue produits
+│   ├── order-inventory-service/           # Commandes, expéditions & stocks
+│   ├── marketing-service/                 # Campagnes & calendrier éditorial
+│   ├── analytics-service/                 # Agrégation des événements & indicateurs
+│   └── ai-assistant-service/              # Orchestrateur d'assistance IA
+│
+├── Frontend/                              # Application Web Responsive (React / Vue / Angular)
+│
+├── Documentation/                         # Dossiers techniques, diagrammes & présentations
+│   ├── Dossier_Technique.md               # Document technique global (Rendu Blackboard)
+│   │
+│   ├── Diagrams/                          # Diagrammes UML & Architecture (SVG, PDF)
+│   │   ├── architecture_globale.svg       # Diagramme d'architecture globale
+│   │   ├── use_case_global.svg            # Diagramme de cas d'utilisation général
+│   │   ├── Diagramme_Cas_Utilisation.pdf  # Fiche explicative du cas d'utilisation
+│   │   └── ...                            # Diagrammes de classes & séquences par microservice
+│   │
+│   └── Presentation/                      # Supports de soutenance orale (Séance 4)
+│
+└── README.md                              # Documentation générale du dépôt
 ```
 
-Teammates integrate with `git checkout develop && git merge Analytics-Service`.
+---
 
-## Local execution sequence (SOP-105 §4.3)
+## Workflow Git
 
-**Step 1 — Infrastructure datastores**
+- **`main`** : Version stable et présentable.
+- **`develop`** : Intégration des fonctionnalités validées.
+- **`feature/<nom>`** : Développement d'une fonctionnalité ou d'un microservice.
+- **`fix/<nom>`** : Correction ciblée.
+- Chaque contribution passe par une **Pull Request**, une revue de code et des tests avant fusion.
 
-The co-located team infrastructure already provides both datastores
-(`awd-mysql-order-inventory` on 3306, `awd-rabbitmq` on 5672/15672):
+---
 
-```bash
-docker ps    # verify awd-mysql-order-inventory and awd-rabbitmq are Up
-```
+## Livrables de la Séance 4
 
-The `analytics_db` database is created automatically on first connection
-(`createDatabaseIfNotExist=true`). If the shared containers are *not* running,
-bring up standalone ones instead (must be stopped first if ports conflict):
-
-```bash
-docker compose up -d        # MySQL (3306, db analytics_db) + RabbitMQ (5672/15672)
-```
-
-**Step 2 — Eureka Discovery Server (8761)**
-
-```bash
-mvn -pl services/discovery-server spring-boot:run
-# verify dashboard: http://localhost:8761
-```
-
-**Step 3 — API Gateway (8085)**
-
-```bash
-mvn -pl services/api-gateway spring-boot:run
-```
-
-**Step 4 — Analytics Service (8087)**
-
-```bash
-mvn -pl services/analytics-service spring-boot:run
-```
-
-Or run everything from the repo root: `mvn spring-boot:run` is per-module, so use
-`mvn install` once and start the three modules in the order above (infra → discovery → gateway → service).
-
-**Step 5 — Verify interconnected execution**
-
-1. Eureka dashboard <http://localhost:8761> → `ANALYTICS-SERVICE` status **UP**.
-2. Unified Swagger UI <http://localhost:8085/swagger-ui.html> → pick **Analytics Service** in the spec dropdown.
-3. Execute through the Gateway:
-
-```bash
-curl -H "Authorization: Bearer tijara360-dev-token" \
-  "http://localhost:8085/analytics/dashboard?storeId=1&period=MONTH"
-```
-
-## Domain model (analytics_db)
-
-`Dashboard`, `AnalyticsReport`, `DataSource`, `AnalyticsData`, `KPI` — database-per-service,
-no cross-service SQL joins (SOP-101 §1.2).
-
-## Async events
-
-Topic exchange `tijara360.events` with routing keys `order.created`, `user.registered`,
-`post.published`; queues `analytics.order-created`, `analytics.user-registered`,
-`analytics.post-published` bound to the Analytics Service.
+- **Diagramme d'Architecture Globale :** [`Documentation/Diagrams/architecture_globale.svg`](Documentation/Diagrams/architecture_globale.svg)
+- **Dossier Technique Global :** [`Documentation/Dossier_Technique.md`](Documentation/Dossier_Technique.md)
+- **Diagramme de Cas d'Utilisation :** [`Documentation/Diagrams/Diagramme_Cas_Utilisation.pdf`](Documentation/Diagrams/Diagramme_Cas_Utilisation.pdf)
