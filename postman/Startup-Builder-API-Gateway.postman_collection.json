@@ -1,0 +1,213 @@
+{
+  "info": {
+    "_postman_id": "a6e9e8a0-38e4-4e2c-9a65-1fcbf4d91b50",
+    "name": "Startup Builder - API Gateway",
+    "description": "Collection de vérification du microservice Startup Builder via Eureka et l'API Gateway. Variables: baseUrl=http://localhost:8080, projectId=1. Les requêtes PUT/DELETE sont manuelles et doivent utiliser un identifiant de test.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "projectId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Projects",
+      "item": [
+        {
+          "name": "GET - List projects",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/STARTUP-BUILDER/projects"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET - Get project by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/STARTUP-BUILDER/projects/{{projectId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST - Create test project",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerId\": 1,\n  \"name\": \"Postman Test Project\",\n  \"description\": \"Temporary project created for API Gateway verification\",\n  \"category\": \"Testing\",\n  \"status\": \"PLANNING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/STARTUP-BUILDER/projects"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 Created', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) { const data = pm.response.json(); if (data.id) pm.collectionVariables.set('projectId', data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT - Update project (use a disposable test ID)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerId\": 1,\n  \"name\": \"Postman Test Project Updated\",\n  \"description\": \"Updated by the Postman collection\",\n  \"category\": \"Testing\",\n  \"status\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/STARTUP-BUILDER/projects/{{projectId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Delete disposable test project",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/STARTUP-BUILDER/projects/{{projectId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Actuator (direct microservice)",
+      "item": [
+        {
+          "name": "GET - /actuator/health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8085/actuator/health"
+          }
+        },
+        {
+          "name": "GET - /actuator/info",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8085/actuator/info"
+          }
+        },
+        {
+          "name": "GET - /actuator/metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8085/actuator/metrics"
+          }
+        },
+        {
+          "name": "GET - /actuator/metrics/jvm.memory.used",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8085/actuator/metrics/jvm.memory.used"
+          }
+        },
+        {
+          "name": "GET - /actuator/metrics/http.server.requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8085/actuator/metrics/http.server.requests"
+          }
+        },
+        {
+          "name": "GET - /actuator/loggers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8085/actuator/loggers"
+          }
+        }
+      ]
+    }
+  ]
+}
