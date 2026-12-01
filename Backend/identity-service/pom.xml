@@ -87,7 +87,12 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Base de donnees H2 en memoire (zero dependance) + driver PostgreSQL -->
+        <!-- Base de donnees MySQL + PostgreSQL + H2 -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>

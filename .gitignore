@@ -47,3 +47,7 @@ data/
 *.mv.db
 *.trace.db
 
+# Postman Local Mode files
+.postman/
+/postman/
+

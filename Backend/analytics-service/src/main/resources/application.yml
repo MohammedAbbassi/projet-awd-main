@@ -2,16 +2,12 @@ spring:
   application:
     name: analytics-service
 
-  # Local persistent H2 database by default (use --spring.profiles.active=mysql for MySQL)
+  # MySQL database (XAMPP / local MySQL default; use --spring.profiles.active=h2 for H2)
   datasource:
-    url: ${ANALYTICS_DB_URL:jdbc:h2:file:./data/analyticsdb;DB_CLOSE_ON_EXIT=FALSE}
-    username: ${ANALYTICS_DB_USER:sa}
-    password: ${ANALYTICS_DB_PASSWORD:}
-    driver-class-name: org.h2.Driver
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:awd_project_db}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
       ddl-auto: update
