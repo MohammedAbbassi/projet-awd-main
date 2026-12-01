@@ -1,0 +1,70 @@
+spring:
+  application:
+    name: analytics-service
+
+  # Local persistent H2 database by default (use --spring.profiles.active=mysql for MySQL)
+  datasource:
+    url: ${ANALYTICS_DB_URL:jdbc:h2:file:./data/analyticsdb;DB_CLOSE_ON_EXIT=FALSE}
+    username: ${ANALYTICS_DB_USER:sa}
+    password: ${ANALYTICS_DB_PASSWORD:}
+    driver-class-name: org.h2.Driver
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        auto-startup: ${RABBITMQ_ENABLED:false}
+        missing-queues-fatal: false
+
+server:
+  port: 8089
+
+# --- Eureka Discovery Configuration ---
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+    healthcheck:
+      enabled: true
+  instance:
+    prefer-ip-address: true
+    ip-address: 127.0.0.1
+    instance-id: ${spring.application.name}:${server.port}
+    lease-renewal-interval-in-seconds: 30
+    lease-expiration-in-seconds: 90
+
+# --- Observability ---
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    rabbit:
+      enabled: ${RABBITMQ_ENABLED:false}
+
+# --- OpenAPI / Swagger UI ---
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method

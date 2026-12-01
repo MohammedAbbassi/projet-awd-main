@@ -1,0 +1,11 @@
+package com.startup.ai.entity;
+
+public enum PromptType {
+    GENERAL_CHAT,
+    VALIDATE_IDEA,
+    GENERATE_BRAND_NAMES,
+    GENERATE_SLOGANS,
+    PRODUCT_COPYWRITING,
+    MARKETING_STRATEGY,
+    KPI_INTERPRETATION
+}

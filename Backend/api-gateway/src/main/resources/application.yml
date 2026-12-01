@@ -1,0 +1,323 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: false
+      routes:
+        # 1. Identity & Access Service (port 8082)
+        - id: IDENTITY-SWAGGER
+          uri: lb://identity-service
+          predicates:
+            - Path=/v3/api-docs/identity
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: IDENTITY-SERVICE
+          uri: lb://identity-service
+          predicates:
+            - Path=/api/v1/auth/**, /api/v1/users/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: identityCB
+                fallbackUri: forward:/fallback/identity
+
+        - id: IDENTITY-PREFIX
+          uri: lb://identity-service
+          predicates:
+            - Path=/IDENTITY/**
+          filters:
+            - RewritePath=/IDENTITY/(?<remaining>.*), /api/v1/${remaining}
+            - name: CircuitBreaker
+              args:
+                name: identityCB
+                fallbackUri: forward:/fallback/identity
+
+        # 2. Startup Builder Service (port 8081)
+        - id: STARTUP-SWAGGER
+          uri: lb://startup-builder-service
+          predicates:
+            - Path=/v3/api-docs/startup
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: STARTUP-BUILDER-SERVICE
+          uri: lb://startup-builder-service
+          predicates:
+            - Path=/api/projects/**, /api/ideas/**, /api/plans/**, /api/goals/**, /api/tasks/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: startupCB
+                fallbackUri: forward:/fallback/startup-builder
+
+        - id: STARTUP-BUILDER-PREFIX
+          uri: lb://startup-builder-service
+          predicates:
+            - Path=/STARTUP-BUILDER/**
+          filters:
+            - RewritePath=/STARTUP-BUILDER/(?<remaining>.*), /api/${remaining}
+            - name: CircuitBreaker
+              args:
+                name: startupCB
+                fallbackUri: forward:/fallback/startup-builder
+
+        # 3. Brand Studio Service (port 8086)
+        - id: BRAND-SWAGGER
+          uri: lb://brand-studio-service
+          predicates:
+            - Path=/v3/api-docs/brand
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: BRAND-STUDIO-SERVICE
+          uri: lb://brand-studio-service
+          predicates:
+            - Path=/api/brands/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: brandCB
+                fallbackUri: forward:/fallback/brand-studio
+
+        - id: BRAND-STUDIO-PREFIX
+          uri: lb://brand-studio-service
+          predicates:
+            - Path=/BRAND-STUDIO/**
+          filters:
+            - RewritePath=/BRAND-STUDIO/(?<remaining>.*), /api/${remaining}
+            - name: CircuitBreaker
+              args:
+                name: brandCB
+                fallbackUri: forward:/fallback/brand-studio
+
+        # 4. Store Manager Service (port 8083)
+        - id: STORE-SWAGGER
+          uri: lb://store-service
+          predicates:
+            - Path=/v3/api-docs/store
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: STORE-SERVICE
+          uri: lb://store-service
+          predicates:
+            - Path=/stores/**, /products/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: storeCB
+                fallbackUri: forward:/fallback/store
+
+        - id: STORE-PREFIX
+          uri: lb://store-service
+          predicates:
+            - Path=/STORE/**
+          filters:
+            - RewritePath=/STORE/(?<remaining>.*), /${remaining}
+            - name: CircuitBreaker
+              args:
+                name: storeCB
+                fallbackUri: forward:/fallback/store
+
+        # 5. Order & Inventory Service (port 8084)
+        - id: ORDER-INVENTORY-SWAGGER
+          uri: lb://order-inventory-service
+          predicates:
+            - Path=/v3/api-docs/order-inventory
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: ORDER-INVENTORY-SERVICE
+          uri: lb://order-inventory-service
+          predicates:
+            - Path=/api/v1/orders/**, /api/v1/inventory/**, /api/v1/deliveries/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: orderInventoryCB
+                fallbackUri: forward:/fallback/order-inventory
+
+        - id: ORDER-INVENTORY-PREFIX
+          uri: lb://order-inventory-service
+          predicates:
+            - Path=/ORDER-INVENTORY/**
+          filters:
+            - RewritePath=/ORDER-INVENTORY/(?<remaining>.*), /api/v1/${remaining}
+            - name: CircuitBreaker
+              args:
+                name: orderInventoryCB
+                fallbackUri: forward:/fallback/order-inventory
+
+        # 6. Marketing Studio Service (port 8088)
+        - id: MARKETING-SWAGGER
+          uri: lb://marketing-service
+          predicates:
+            - Path=/v3/api-docs/marketing
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: MARKETING-SERVICE
+          uri: lb://marketing-service
+          predicates:
+            - Path=/api/v1/campaigns/**, /api/v1/contents/**, /api/v1/social-accounts/**, /api/v1/posts/**, /api/v1/publications/**, /api/v1/metrics/**, /api/v1/performance/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: marketingCB
+                fallbackUri: forward:/fallback/marketing
+
+        - id: MARKETING-PREFIX
+          uri: lb://marketing-service
+          predicates:
+            - Path=/MARKETING/**
+          filters:
+            - RewritePath=/MARKETING/(?<remaining>.*), /api/v1/${remaining}
+            - name: CircuitBreaker
+              args:
+                name: marketingCB
+                fallbackUri: forward:/fallback/marketing
+
+        # 7. Analytics Service (port 8089)
+        - id: ANALYTICS-SWAGGER
+          uri: lb://analytics-service
+          predicates:
+            - Path=/v3/api-docs/analytics
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: ANALYTICS-SERVICE
+          uri: lb://analytics-service
+          predicates:
+            - Path=/analytics/**, /reports/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: analyticsCB
+                fallbackUri: forward:/fallback/analytics
+
+        - id: ANALYTICS-PREFIX
+          uri: lb://analytics-service
+          predicates:
+            - Path=/ANALYTICS/**
+          filters:
+            - RewritePath=/ANALYTICS/(?<remaining>.*), /${remaining}
+            - name: CircuitBreaker
+              args:
+                name: analyticsCB
+                fallbackUri: forward:/fallback/analytics
+
+        # 8. AI Assistant Service (port 8087)
+        - id: AI-ASSISTANT-SWAGGER
+          uri: lb://ai-assistant-service
+          predicates:
+            - Path=/v3/api-docs/ai-assistant
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: AI-ASSISTANT-SERVICE
+          uri: lb://ai-assistant-service
+          predicates:
+            - Path=/api/ai/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: aiAssistantCB
+                fallbackUri: forward:/fallback/ai-assistant
+
+        - id: AI-ASSISTANT-PREFIX
+          uri: lb://ai-assistant-service
+          predicates:
+            - Path=/AI-ASSISTANT/**
+          filters:
+            - RewritePath=/AI-ASSISTANT/(?<remaining>.*), /api/${remaining}
+            - name: CircuitBreaker
+              args:
+                name: aiAssistantCB
+                fallbackUri: forward:/fallback/ai-assistant
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 5s
+
+# Documentation agregee Swagger UI - Tous les 8 microservices
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    urls:
+      - name: 1. Identity & Access Service
+        url: /v3/api-docs/identity
+      - name: 2. Startup Builder Service
+        url: /v3/api-docs/startup
+      - name: 3. Brand Studio Service
+        url: /v3/api-docs/brand
+      - name: 4. Store Manager Service
+        url: /v3/api-docs/store
+      - name: 5. Order & Inventory Service
+        url: /v3/api-docs/order-inventory
+      - name: 6. Marketing Studio Service
+        url: /v3/api-docs/marketing
+      - name: 7. Analytics Service
+        url: /v3/api-docs/analytics
+      - name: 8. AI Assistant Service
+        url: /v3/api-docs/ai-assistant
+
+# Observabilite & Actuator (Chapitre 4 & 5)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,gateway
+  endpoint:
+    health:
+      show-details: always
+
+# Observation des logs de Load Balancing (Partie 3 Question 2.b)
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    reactor.netty.http.client: DEBUG
