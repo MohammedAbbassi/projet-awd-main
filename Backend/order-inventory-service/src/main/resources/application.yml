@@ -28,7 +28,7 @@ eureka:
   client:
     enabled: ${EUREKA_ENABLED:true}
     service-url:
-      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+      defaultZone: ${EUREKA_URL:http://localhost:5000/eureka/}
     register-with-eureka: true
     fetch-registry: true
   instance:

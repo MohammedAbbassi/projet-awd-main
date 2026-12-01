@@ -159,14 +159,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"seller@esprit.tn\",\n  \"password\": \"password123\"\n}",
+              "raw": "{\n  \"email\": \"admin@esprit.tn\",\n  \"password\": \"admin123\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Authentification avec un compte pre-seede (beginner@esprit.tn, seller@esprit.tn, admin@esprit.tn / admin123). Enregistre automatiquement {{jwt_token}}."
+            "description": "Authentification avec un compte pre-seede (admin@esprit.tn / admin123, seller@esprit.tn / password123, beginner@esprit.tn / password123). Enregistre automatiquement {{jwt_token}} pour tous les services."
           },
           "event": [
             {
@@ -1936,7 +1936,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{analytics_token}}",
+                  "value": "{{jwt_token}}",
                   "type": "string"
                 }
               ]
@@ -1977,7 +1977,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{analytics_token}}",
+                  "value": "{{jwt_token}}",
                   "type": "string"
                 }
               ]
@@ -2008,7 +2008,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{analytics_token}}",
+                  "value": "{{jwt_token}}",
                   "type": "string"
                 }
               ]
@@ -2044,7 +2044,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{analytics_token}}",
+                  "value": "{{jwt_token}}",
                   "type": "string"
                 }
               ]

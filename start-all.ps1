@@ -19,8 +19,8 @@ function Start-ServiceWindow($title, $relFolder) {
     Start-Process powershell.exe -ArgumentList @("-NoExit", "-Command", $cmd)
 }
 
-Write-Host "Starting Eureka Discovery Server (8761)..."
-Start-ServiceWindow "0. Eureka Server - 8761" "Backend\discovery-server"
+Write-Host "Starting Eureka Discovery Server (5000)..."
+Start-ServiceWindow "0. Eureka Server - 5000" "Backend\discovery-server"
 Start-Sleep -Seconds 10
 
 $services = @(
@@ -45,6 +45,6 @@ Start-ServiceWindow "API Gateway - 8085" "Backend\api-gateway"
 
 Write-Host ""
 Write-Host "All 10 services launched in separate PowerShell windows."
-Write-Host "Eureka Dashboard : http://localhost:8761"
+Write-Host "Eureka Dashboard : http://localhost:5000"
 Write-Host "API Gateway      : http://localhost:8085"
 Write-Host "Unified Swagger  : http://localhost:8085/swagger-ui.html"

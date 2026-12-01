@@ -32,7 +32,7 @@ server:
 eureka:
   client:
     service-url:
-      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+      defaultZone: ${EUREKA_URL:http://localhost:5000/eureka/}
     register-with-eureka: true
     fetch-registry: true
     healthcheck:
@@ -64,3 +64,7 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     operations-sorter: method
+
+# --- Security (shared HMAC-SHA256 JWT secret with identity-service) ---
+jwt:
+  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}

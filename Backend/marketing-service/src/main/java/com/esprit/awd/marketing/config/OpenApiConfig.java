@@ -21,8 +21,8 @@ import org.springframework.web.client.RestClient;
                 contact = @Contact(name = "Equipe Tijara360 - Projet AWD ESPRIT")
         ),
         servers = {
-                @Server(url = "/", description = "Serveur courant (API Gateway 8080 ou Direct 8088)"),
-                @Server(url = "http://localhost:8080", description = "API Gateway"),
+                @Server(url = "/", description = "Serveur courant (API Gateway 8085 ou Direct 8088)"),
+                @Server(url = "http://localhost:8085", description = "API Gateway"),
                 @Server(url = "http://localhost:8088", description = "Marketing Service Direct")
         },
         security = @SecurityRequirement(name = "bearerAuth")

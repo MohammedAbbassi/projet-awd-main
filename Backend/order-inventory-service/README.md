@@ -7,7 +7,7 @@ Microservice responsable de la gestion des **commandes**, **lignes de commande**
 - **Spring Data JPA** (H2 en mémoire par défaut, profil `mysql` disponible pour MySQL 8)
 - **Spring Security + JJWT** (validation des tokens JWT émis par `identity-service`)
 - **Spring AMQP / RabbitMQ** (consommation de `ProductCreated`, publication de `OrderCreated`, `OrderStatusUpdated`, `OrderCancelled`, `StockLow`)
-- **Spring Cloud Netflix Eureka Client** (port `8084`, enregistré sur `http://localhost:8761/eureka/`)
+- **Spring Cloud Netflix Eureka Client** (port `8084`, enregistré sur `http://localhost:5000/eureka/`)
 - **OpenAPI 3 / Swagger UI** (`/swagger-ui.html`, agrégé sur l'API Gateway `http://localhost:8085/swagger-ui.html`)
 
 ## Structure du Projet
@@ -42,5 +42,5 @@ order-inventory-service/
 - `POST /api/v1/orders/{orderId}/delivery`, `GET /api/v1/deliveries/{id}`, `GET /api/v1/deliveries/track/{trackingNumber}`, `PATCH /api/v1/deliveries/{id}/status` — Gérer et suivre les livraisons
 
 ## Démarrage Rapide
-1. Démarrer `discovery-server` (`8761`), `identity-service` (`8082`) et `api-gateway` (`8085`).
+1. Démarrer `discovery-server` (`5000`), `identity-service` (`8082`) et `api-gateway` (`8085`).
 2. Démarrer `order-inventory-service` (`8084`) avec le profil par défaut (H2 en mémoire) ou `--spring.profiles.active=mysql` avec Docker Compose.

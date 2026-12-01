@@ -37,7 +37,13 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Authentification utilisateur", description = "Vérifie les identifiants et génère un token JWT")
+    @Operation(
+            summary = "Authentification utilisateur",
+            description = "Verifie les identifiants et genere un token JWT (200 OK). "
+                    + "Comptes demo pre-charges : admin@esprit.tn / admin123 (ROLE_ADMIN), "
+                    + "beginner@esprit.tn / password123 (ROLE_USER), seller@esprit.tn / password123 (ROLE_SELLER). "
+                    + "Le champ 'instance' et le header 'X-Service-Instance' indiquent quelle instance a traite la requete."
+    )
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Authentification réussie"),
             @ApiResponse(responseCode = "401", description = "Identifiants invalides"),

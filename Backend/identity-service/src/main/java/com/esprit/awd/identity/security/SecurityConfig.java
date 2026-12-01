@@ -40,6 +40,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**").permitAll()
                         // Console H2
                         .requestMatchers("/h2-console/**").permitAll()
+                        // Erreurs Spring Boot (permet de retourner 401/409 au lieu de 403)
+                        .requestMatchers("/error").permitAll()
                         // Tout le reste necessite authentification JWT
                         .anyRequest().authenticated()
                 )

@@ -27,6 +27,7 @@ public class OpenApiConfig {
                                 "business plans, project goals, and project tasks.")
                         .contact(new Contact().name("Startup Builder Team")))
                 .servers(List.of(
-                        new Server().url("http://localhost:" + port).description("Local development")));
+                        new Server().url("/").description("API Gateway (8085) or Current Server"),
+                        new Server().url("http://localhost:" + port).description("Direct")));
     }
 }
