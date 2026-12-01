@@ -4,6 +4,16 @@ spring:
 
   cloud:
     gateway:
+      # Cross-origin safety for the aggregated Swagger UI: the browser page
+      # lives on :8085 while service specs may advertise other hosts/ports.
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowed-origins: "*"
+            allowed-methods: "*"
+            allowed-headers: "*"
+            allow-credentials: false
+            max-age: 3600
       routes:
         # OpenAPI spec of the Analytics Service, exposed at /analytics/v3/api-docs
         # (path prefix stripped so the service answers with its own /v3/api-docs)
