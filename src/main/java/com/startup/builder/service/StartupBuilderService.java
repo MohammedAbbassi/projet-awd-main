@@ -5,10 +5,13 @@ import com.startup.builder.entity.*;
 import com.startup.builder.exception.ResourceNotFoundException;
 import com.startup.builder.mapper.StartupBuilderMapper;
 import com.startup.builder.repository.*;
+import com.startup.builder.messaging.StartupProjectEvent;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -17,7 +20,7 @@ import java.util.List;
  * Rules:
  * - All public methods return DTOs (never raw JPA entities) to prevent
  *   lazy-loading serialization exceptions in the controller layer.
- * - Throws {@link ResourceNotFoundException} (→ HTTP 404) for missing resources.
+ * - Throws {@link ResourceNotFoundException} (â†’ HTTP 404) for missing resources.
  * - Write operations are {@code @Transactional}; reads use the class-level
  *   read-only transaction and are overridden individually as needed.
  */
@@ -30,20 +33,23 @@ public class StartupBuilderService {
     private final BusinessPlanRepository plans;
     private final ProjectGoalRepository goals;
     private final ProjectTaskRepository tasks;
+    private final ApplicationEventPublisher eventPublisher;
 
     public StartupBuilderService(StartupProjectRepository projects,
                                   BusinessIdeaRepository ideas,
                                   BusinessPlanRepository plans,
                                   ProjectGoalRepository goals,
-                                  ProjectTaskRepository tasks) {
+                                  ProjectTaskRepository tasks,
+                                  ApplicationEventPublisher eventPublisher) {
         this.projects = projects;
         this.ideas = ideas;
         this.plans = plans;
         this.goals = goals;
         this.tasks = tasks;
+        this.eventPublisher = eventPublisher;
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     private StartupProject requireProject(Long id) {
         return projects.findById(id)
@@ -71,7 +77,7 @@ public class StartupBuilderService {
                 .orElseThrow(() -> new ResourceNotFoundException("ProjectTask", id));
     }
 
-    // ── Projects ──────────────────────────────────────────────────────────────
+    // â”€â”€ Projects â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public List<ProjectResponse> allProjects() {
         return projects.findAll().stream().map(StartupBuilderMapper::toResponse).toList();
@@ -90,7 +96,9 @@ public class StartupBuilderService {
         p.setCategory(request.category());
         p.setStatus(request.status() == null || request.status().isBlank() ? "PLANNING" : request.status());
         p.setCreatedAt(request.createdAt() == null ? LocalDateTime.now() : request.createdAt());
-        return StartupBuilderMapper.toResponse(projects.save(p));
+        StartupProject saved = projects.save(p);
+        publishProjectEvent(saved, "CREATED");
+        return StartupBuilderMapper.toResponse(saved);
     }
 
     @Transactional
@@ -102,15 +110,24 @@ public class StartupBuilderService {
         if (request.category() != null)   p.setCategory(request.category());
         if (request.status() != null && !request.status().isBlank()) p.setStatus(request.status());
         if (request.createdAt() != null)  p.setCreatedAt(request.createdAt());
-        return StartupBuilderMapper.toResponse(projects.save(p));
+        StartupProject saved = projects.save(p);
+        publishProjectEvent(saved, "UPDATED");
+        return StartupBuilderMapper.toResponse(saved);
     }
 
     @Transactional
     public void deleteProject(Long id) {
-        projects.delete(requireProject(id));
+        StartupProject project = requireProject(id);
+        publishProjectEvent(project, "DELETED");
+        projects.delete(project);
     }
 
-    // ── Business Ideas ────────────────────────────────────────────────────────
+    // â”€â”€ Business Ideas â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+    private void publishProjectEvent(StartupProject project, String action) {
+        eventPublisher.publishEvent(new StartupProjectEvent(project.getId(), project.getOwnerId(),
+                project.getName(), action, Instant.now()));
+    }
 
     public List<IdeaResponse> ideas(Long projectId) {
         requireProject(projectId); // validate parent exists
@@ -143,7 +160,7 @@ public class StartupBuilderService {
         ideas.delete(requireIdea(id));
     }
 
-    // ── Business Plan ─────────────────────────────────────────────────────────
+    // â”€â”€ Business Plan â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public PlanResponse plan(Long projectId) {
         requireProject(projectId); // validate parent exists
@@ -179,7 +196,7 @@ public class StartupBuilderService {
         plans.delete(requirePlan(projectId));
     }
 
-    // ── Project Goals ─────────────────────────────────────────────────────────
+    // â”€â”€ Project Goals â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public List<GoalResponse> goals(Long projectId) {
         requireProject(projectId);
@@ -219,7 +236,7 @@ public class StartupBuilderService {
         goals.delete(requireGoal(id));
     }
 
-    // ── Project Tasks ─────────────────────────────────────────────────────────
+    // â”€â”€ Project Tasks â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public List<TaskResponse> tasks(Long goalId) {
         requireGoal(goalId);
