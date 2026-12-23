@@ -1,6 +1,5 @@
 package com.esprit.awd.marketing.service;
 
-import com.esprit.awd.marketing.dto.MarketingMapper;
 import com.esprit.awd.marketing.dto.SocialAccountRequest;
 import com.esprit.awd.marketing.dto.SocialAccountResponse;
 import com.esprit.awd.marketing.entity.SocialAccount;
@@ -8,6 +7,7 @@ import com.esprit.awd.marketing.entity.SocialPlatform;
 import com.esprit.awd.marketing.exception.BusinessConflictException;
 import com.esprit.awd.marketing.exception.ResourceNotFoundException;
 import com.esprit.awd.marketing.integration.StoreServiceClient;
+import com.esprit.awd.marketing.mapper.MarketingMapper;
 import com.esprit.awd.marketing.repository.ScheduledPublicationRepository;
 import com.esprit.awd.marketing.repository.SocialAccountRepository;
 import com.esprit.awd.marketing.security.SecurityUtils;

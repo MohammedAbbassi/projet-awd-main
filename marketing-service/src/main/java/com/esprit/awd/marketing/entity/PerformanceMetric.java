@@ -55,9 +55,9 @@ public class PerformanceMetric {
             this.engagementRate = 0.0;
             return 0.0;
         }
-        int totalInteractions = (likes != null ? likes : 0)
-                + (comments != null ? comments : 0)
-                + (shares != null ? shares : 0);
+        long totalInteractions = (likes != null ? likes.longValue() : 0L)
+                + (comments != null ? comments.longValue() : 0L)
+                + (shares != null ? shares.longValue() : 0L);
         double rate = (totalInteractions * 100.0) / reach;
         this.engagementRate = BigDecimal.valueOf(rate).setScale(2, RoundingMode.HALF_UP).doubleValue();
         return this.engagementRate;

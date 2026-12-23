@@ -49,6 +49,14 @@ public class OutboxEvent {
 
     private LocalDateTime sentAt;
 
+    private LocalDateTime nextAttemptAt;
+
+    private LocalDateTime lockedAt;
+
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     public OutboxEvent() {}
 
     @PrePersist
@@ -59,6 +67,9 @@ public class OutboxEvent {
         }
         if (this.attemptCount == null) {
             this.attemptCount = 0;
+        }
+        if (this.nextAttemptAt == null) {
+            this.nextAttemptAt = this.createdAt;
         }
     }
 
@@ -84,4 +95,9 @@ public class OutboxEvent {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getSentAt() { return sentAt; }
     public void setSentAt(LocalDateTime sentAt) { this.sentAt = sentAt; }
+    public LocalDateTime getNextAttemptAt() { return nextAttemptAt; }
+    public void setNextAttemptAt(LocalDateTime nextAttemptAt) { this.nextAttemptAt = nextAttemptAt; }
+    public LocalDateTime getLockedAt() { return lockedAt; }
+    public void setLockedAt(LocalDateTime lockedAt) { this.lockedAt = lockedAt; }
+    public Long getVersion() { return version; }
 }

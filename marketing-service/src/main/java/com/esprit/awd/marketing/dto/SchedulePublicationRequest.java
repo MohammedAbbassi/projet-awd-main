@@ -3,6 +3,7 @@ package com.esprit.awd.marketing.dto;
 import com.esprit.awd.marketing.entity.ContentType;
 import com.esprit.awd.marketing.entity.SocialPlatform;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
@@ -14,10 +15,13 @@ import java.time.LocalDateTime;
  */
 public class SchedulePublicationRequest {
 
+    @Positive(message = "campaignId doit etre strictement positif")
     private Long campaignId;
 
     // Mode UML (references existantes)
+    @Positive(message = "contentId doit etre strictement positif")
     private Long contentId;
+    @Positive(message = "socialAccountId doit etre strictement positif")
     private Long socialAccountId;
     private LocalDateTime scheduledDate;
 

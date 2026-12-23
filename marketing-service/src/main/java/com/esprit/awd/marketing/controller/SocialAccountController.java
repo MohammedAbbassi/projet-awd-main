@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/social-accounts")
+@RequestMapping({"/api/v1/social-accounts", "/api/marketing/social-accounts"})
 @Tag(name = "Comptes Reseaux Sociaux", description = "Enregistrement, mise a jour, connexion et deconnexion des canaux sociaux")
 public class SocialAccountController {
 

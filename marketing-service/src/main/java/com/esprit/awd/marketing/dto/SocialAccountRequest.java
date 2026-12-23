@@ -3,10 +3,12 @@ package com.esprit.awd.marketing.dto;
 import com.esprit.awd.marketing.entity.SocialPlatform;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 public class SocialAccountRequest {
 
+    @Positive(message = "storeId doit etre strictement positif")
     private Long storeId;
 
     @NotNull(message = "La plateforme sociale est obligatoire")

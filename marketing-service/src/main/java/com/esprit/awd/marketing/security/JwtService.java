@@ -7,16 +7,21 @@ import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Valide et extrait les claims des JWT Bearer emis par identity-service.
+ * Valide les jetons HMAC Bearer emis par identity-service lorsque le mode de compatibilite HMAC est active.
  * Ne stocke jamais de secret en dur dans le code source.
  */
 @Service
@@ -30,6 +35,9 @@ public class JwtService {
     @Value("${jwt.require-configured-secret:false}")
     private boolean requireConfiguredSecret;
 
+    @Value("${marketing.security.hmac-fallback-enabled:true}")
+    private boolean hmacFallbackEnabled;
+
     private SecretKey signingKey;
 
     @PostConstruct
@@ -42,13 +50,15 @@ public class JwtService {
             this.signingKey = Keys.hmacShaKeyFor(keyBytes);
             return;
         }
-        if (requireConfiguredSecret) {
+        if (requireConfiguredSecret && hmacFallbackEnabled) {
             throw new IllegalStateException("JWT_SECRET doit etre configure lorsque jwt.require-configured-secret=true");
         }
-        byte[] ephemeral = new byte[64];
-        new SecureRandom().nextBytes(ephemeral);
-        this.signingKey = Keys.hmacShaKeyFor(ephemeral);
-        log.warn("JWT_SECRET non configure : cle HMAC ephemere generee pour cette session locale uniquement.");
+        if (hmacFallbackEnabled) {
+            byte[] ephemeral = new byte[64];
+            new SecureRandom().nextBytes(ephemeral);
+            this.signingKey = Keys.hmacShaKeyFor(ephemeral);
+            log.warn("JWT_SECRET non configure : cle HMAC ephemere generee pour cette session locale uniquement.");
+        }
     }
 
     public String extractEmail(String token) {
@@ -61,10 +71,13 @@ public class JwtService {
         if (raw instanceof List<?> list) {
             return list.stream().map(Object::toString).toList();
         }
-        return List.of("ROLE_SELLER");
+        return List.of();
     }
 
     public boolean isTokenValid(String token) {
+        if (signingKey == null) {
+            return false;
+        }
         try {
             Claims claims = extractAllClaims(token);
             Date expiration = claims.getExpiration();
@@ -73,6 +86,39 @@ public class JwtService {
                     && (expiration == null || expiration.after(new Date()));
         } catch (Exception ex) {
             return false;
+        }
+    }
+
+    public Jwt parseAsSpringJwt(String token) {
+        if (signingKey == null) {
+            throw new BadJwtException("Cle HMAC non initialisee");
+        }
+        try {
+            var jws = Jwts.parser()
+                    .verifyWith(signingKey)
+                    .build()
+                    .parseSignedClaims(token);
+            Claims claims = jws.getPayload();
+            String subject = claims.getSubject();
+            if (subject == null || subject.isBlank()) {
+                throw new BadJwtException("Le jeton JWT ne contient pas de sujet (sub)");
+            }
+            Date expiration = claims.getExpiration();
+            if (expiration != null && !expiration.after(new Date())) {
+                throw new BadJwtException("Le jeton JWT est expire");
+            }
+
+            Map<String, Object> headerMap = new LinkedHashMap<>();
+            jws.getHeader().forEach(headerMap::put);
+            Map<String, Object> claimMap = new LinkedHashMap<>(claims);
+
+            Instant issuedAt = claims.getIssuedAt() != null ? claims.getIssuedAt().toInstant() : Instant.now();
+            Instant expiresAt = expiration != null ? expiration.toInstant() : null;
+            return new Jwt(token, issuedAt, expiresAt, headerMap, claimMap);
+        } catch (BadJwtException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BadJwtException("Jeton JWT HMAC invalide ou expire", ex);
         }
     }
 

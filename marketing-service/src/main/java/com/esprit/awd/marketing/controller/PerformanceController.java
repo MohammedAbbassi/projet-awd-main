@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1")
+@RequestMapping({"/api/v1", "/api/marketing"})
 @Tag(name = "Suivi des Performances", description = "Collecte des metriques sociales (reach, likes, comments, shares, engagementRate) et tableaux de bord")
 public class PerformanceController {
 
@@ -45,11 +45,28 @@ public class PerformanceController {
         return ResponseEntity.ok(metricService.getMetricsByPublication(publicationId));
     }
 
+    @GetMapping("/metrics/{metricId}")
+    @Operation(summary = "Consulter une metrique par identifiant")
+    public ResponseEntity<PerformanceMetricResponse> getMetricById(@PathVariable Long metricId) {
+        return ResponseEntity.ok(metricService.getMetricById(metricId));
+    }
+
     @PutMapping("/metrics/{metricId}")
     @Operation(summary = "Mettre a jour une metrique et recalculer l'engagement")
     public ResponseEntity<PerformanceMetricResponse> updateMetrics(@PathVariable Long metricId,
                                                                    @Valid @RequestBody PerformanceMetricRequest request) {
         return ResponseEntity.ok(metricService.updateMetrics(metricId, request));
+    }
+
+    @DeleteMapping("/metrics/{metricId}")
+    @Operation(summary = "Supprimer un releve de metrique")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Metrique supprimee"),
+            @ApiResponse(responseCode = "404", description = "Metrique introuvable")
+    })
+    public ResponseEntity<Void> deleteMetrics(@PathVariable Long metricId) {
+        metricService.deleteMetrics(metricId);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/campaigns/{campaignId}/performance")

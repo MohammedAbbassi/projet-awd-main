@@ -2,12 +2,11 @@ package com.esprit.awd.marketing.integration;
 
 import com.esprit.awd.marketing.entity.ScheduledPublication;
 import com.esprit.awd.marketing.entity.SocialPlatform;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-
-import java.util.UUID;
 
 /**
  * Frontiere d'integration pour la diffusion sur les reseaux sociaux.
@@ -32,12 +31,19 @@ public class ConfiguredSocialIntegrationClient implements SocialMediaIntegration
     private boolean tiktokConfigured;
 
     @Override
+    @CircuitBreaker(name = "socialIntegration", fallbackMethod = "publishFallback")
     public DispatchResult publish(ScheduledPublication publication) {
         SocialPlatform platform = publication.getSocialAccount().getPlatform();
         if (isPlatformConfigured(platform)) {
-            log.info("Connecteur externe configure pour {} (publication id={})", platform, publication.getId());
-            return new DispatchResult(true, platform.name().toLowerCase() + "-" + UUID.randomUUID(),
-                    "Publication diffusee via connecteur configure", false);
+            log.warn("Drapeau *-configured actif pour {} mais aucun connecteur API externe reel n'est implemente (publication id={})",
+                    platform, publication.getId());
+            return new DispatchResult(
+                    false,
+                    null,
+                    "Connecteur API OAuth externe non implemente pour la plateforme " + platform
+                            + " : aucune publication externe reelle effectuee",
+                    false
+            );
         }
         if (localSimulationEnabled) {
             log.info("Mode simulation locale actif pour {} (publication id={}) - aucun appel OAuth externe effectue",
@@ -50,6 +56,18 @@ public class ConfiguredSocialIntegrationClient implements SocialMediaIntegration
                 null,
                 "Integration API externe non configuree pour la plateforme " + platform
                         + " (definir les credentials OAuth ou activer marketing.integrations.local-simulation-enabled pour le developpement)",
+                false
+        );
+    }
+
+    @SuppressWarnings("unused")
+    private DispatchResult publishFallback(ScheduledPublication publication, Throwable ex) {
+        log.warn("CircuitBreaker socialIntegration actif pour la publication id={} : {}",
+                publication.getId(), ex.getMessage());
+        return new DispatchResult(
+                false,
+                null,
+                "Connecteur social temporairement protege par CircuitBreaker : " + ex.getMessage(),
                 false
         );
     }

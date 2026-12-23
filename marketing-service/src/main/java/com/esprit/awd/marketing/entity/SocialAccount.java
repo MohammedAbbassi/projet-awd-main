@@ -6,6 +6,7 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Entite UML SocialAccount : compte reseau social connecte (aucun secret OAuth stocke en clair).
@@ -39,6 +40,12 @@ public class SocialAccount {
 
     private LocalDateTime disconnectedAt;
 
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(nullable = false)
+    private LocalDateTime updatedAt;
+
     @JsonIgnore
     @OneToMany(mappedBy = "socialAccount")
     private List<ScheduledPublication> publications = new ArrayList<>();
@@ -58,11 +65,25 @@ public class SocialAccount {
 
     @PrePersist
     protected void onCreate() {
+        LocalDateTime now = LocalDateTime.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+        if (this.ownerEmail != null) {
+            this.ownerEmail = this.ownerEmail.trim().toLowerCase(Locale.ROOT);
+        }
         if (this.connected == null) {
             this.connected = true;
         }
         if (Boolean.TRUE.equals(this.connected) && this.connectedAt == null) {
-            this.connectedAt = LocalDateTime.now();
+            this.connectedAt = now;
+        }
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = LocalDateTime.now();
+        if (this.ownerEmail != null) {
+            this.ownerEmail = this.ownerEmail.trim().toLowerCase(Locale.ROOT);
         }
     }
 
@@ -81,5 +102,7 @@ public class SocialAccount {
     public void setConnected(Boolean connected) { this.connected = connected; }
     public LocalDateTime getConnectedAt() { return connectedAt; }
     public LocalDateTime getDisconnectedAt() { return disconnectedAt; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
     public List<ScheduledPublication> getPublications() { return publications; }
 }

@@ -3,7 +3,8 @@ package com.esprit.awd.marketing.service;
 import com.esprit.awd.marketing.dto.CampaignPatchRequest;
 import com.esprit.awd.marketing.dto.CampaignRequest;
 import com.esprit.awd.marketing.dto.CampaignResponse;
-import com.esprit.awd.marketing.dto.MarketingMapper;
+import com.esprit.awd.marketing.dto.PageResponse;
+import com.esprit.awd.marketing.mapper.MarketingMapper;
 import com.esprit.awd.marketing.entity.CampaignStatus;
 import com.esprit.awd.marketing.entity.MarketingCampaign;
 import com.esprit.awd.marketing.event.MarketingEventPublisher;
@@ -70,6 +71,7 @@ public class CampaignService {
         );
 
         MarketingCampaign saved = campaignRepository.save(campaign);
+        eventPublisher.enqueueCampaignCreated(saved);
         if (saved.getStatus() == CampaignStatus.ACTIVE) {
             eventPublisher.enqueueCampaignScheduled(saved);
         } else if (saved.getStatus() == CampaignStatus.COMPLETED) {
@@ -79,11 +81,11 @@ public class CampaignService {
     }
 
     @Transactional(readOnly = true)
-    public Page<CampaignResponse> getCampaigns(CampaignStatus status,
-                                               String channel,
-                                               Long storeId,
-                                               String search,
-                                               Pageable pageable) {
+    public PageResponse<CampaignResponse> getCampaigns(CampaignStatus status,
+                                                       String channel,
+                                                       Long storeId,
+                                                       String search,
+                                                       Pageable pageable) {
         String currentEmail = securityUtils.getCurrentUserEmail();
         boolean isAdmin = securityUtils.isAdmin();
 
@@ -111,7 +113,7 @@ public class CampaignService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        return campaignRepository.findAll(spec, pageable).map(mapper::toCampaignResponse);
+        return mapper.toPageResponse(campaignRepository.findAll(spec, pageable), mapper::toCampaignResponse);
     }
 
     @Transactional(readOnly = true)
@@ -167,7 +169,7 @@ public class CampaignService {
         }
         campaign.updateCampaign(
                 request.getName(),
-                request.getChannel(),
+                request.getChannel() != null ? normalizeChannel(request.getChannel()) : null,
                 request.resolveObjective(),
                 request.getBudget(),
                 nextStart,

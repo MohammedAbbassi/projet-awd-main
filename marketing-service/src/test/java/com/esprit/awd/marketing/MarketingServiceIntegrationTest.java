@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -46,6 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "eureka.client.enabled=false",
         "marketing.seed.enabled=false",
         "marketing.scheduler.enabled=false",
+        "spring.rabbitmq.listener.simple.auto-startup=false",
+        "management.health.rabbit.enabled=false",
         "marketing.integrations.local-simulation-enabled=true",
         "jwt.secret=test-only-hmac-sha256-secret-key-for-tijara360-integration-tests-2026",
         "jwt.require-configured-secret=true"
@@ -72,6 +75,14 @@ class MarketingServiceIntegrationTest {
         @Override
         public void convertAndSend(String exchange, String routingKey, Object object) throws AmqpException {
             sentEvents.add(new PublishedRecord(exchange, routingKey, object));
+        }
+
+        @Override
+        public void convertAndSend(String exchange, String routingKey, Object object, CorrelationData correlationData) throws AmqpException {
+            sentEvents.add(new PublishedRecord(exchange, routingKey, object));
+            if (correlationData != null) {
+                correlationData.getFuture().complete(new CorrelationData.Confirm(true, null));
+            }
         }
 
         void clear() {

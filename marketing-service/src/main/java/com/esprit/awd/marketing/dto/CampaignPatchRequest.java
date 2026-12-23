@@ -2,6 +2,7 @@ package com.esprit.awd.marketing.dto;
 
 import com.esprit.awd.marketing.entity.CampaignStatus;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -9,6 +10,7 @@ import java.time.LocalDate;
 
 public class CampaignPatchRequest {
 
+    @Positive(message = "storeId doit etre strictement positif")
     private Long storeId;
 
     @Size(max = 200, message = "Le nom ne doit pas depasser 200 caracteres")

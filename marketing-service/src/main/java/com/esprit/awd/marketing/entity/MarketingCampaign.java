@@ -2,6 +2,7 @@ package com.esprit.awd.marketing.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -52,10 +53,12 @@ public class MarketingCampaign {
     private LocalDateTime updatedAt;
 
     @JsonIgnore
+    @BatchSize(size = 25)
     @OneToMany(mappedBy = "campaign", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<MarketingContent> contents = new ArrayList<>();
 
     @JsonIgnore
+    @BatchSize(size = 25)
     @OneToMany(mappedBy = "campaign")
     private List<ScheduledPublication> scheduledPublications = new ArrayList<>();
 

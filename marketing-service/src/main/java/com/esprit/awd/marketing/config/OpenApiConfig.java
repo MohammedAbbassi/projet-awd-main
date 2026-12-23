@@ -7,10 +7,7 @@ import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.servers.Server;
-import org.springframework.cloud.client.loadbalancer.LoadBalanced;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.client.RestClient;
 
 @Configuration
 @OpenAPIDefinition(
@@ -22,7 +19,7 @@ import org.springframework.web.client.RestClient;
         ),
         servers = {
                 @Server(url = "/", description = "Serveur courant (API Gateway 8080 ou Direct 8088)"),
-                @Server(url = "http://localhost:8080", description = "API Gateway"),
+                @Server(url = "http://localhost:8080", description = "API Gateway (routes /api/marketing/** ou /api/v1/**)"),
                 @Server(url = "http://localhost:8088", description = "Marketing Service Direct")
         },
         security = @SecurityRequirement(name = "bearerAuth")
@@ -32,13 +29,7 @@ import org.springframework.web.client.RestClient;
         type = SecuritySchemeType.HTTP,
         scheme = "bearer",
         bearerFormat = "JWT",
-        description = "Token JWT Bearer obtenu aupres de identity-service"
+        description = "Token JWT Bearer (Keycloak OAuth2 / OIDC ou identity-service)"
 )
 public class OpenApiConfig {
-
-    @Bean
-    @LoadBalanced
-    public RestClient.Builder loadBalancedRestClientBuilder() {
-        return RestClient.builder();
-    }
 }
