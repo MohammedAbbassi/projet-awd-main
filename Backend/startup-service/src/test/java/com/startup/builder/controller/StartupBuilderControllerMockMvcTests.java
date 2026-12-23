@@ -3,6 +3,7 @@ package com.startup.builder.controller;
 import com.startup.builder.dto.CreateProjectRequest;
 import com.startup.builder.dto.ProjectResponse;
 import com.startup.builder.dto.UpdateProjectRequest;
+import com.startup.builder.exception.ResourceNotFoundException;
 import com.startup.builder.service.StartupBuilderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -88,5 +89,17 @@ class StartupBuilderControllerMockMvcTests {
         doNothing().when(service).deleteProject(7L);
         mockMvc.perform(delete("/api/projects/7")).andExpect(status().isNoContent());
         verify(service).deleteProject(7L);
+    }
+
+    @Test
+    void missingProjectUsesRfc9457ProblemDetails() throws Exception {
+        when(service.project(404L)).thenThrow(new ResourceNotFoundException("StartupProject", 404L));
+        mockMvc.perform(get("/api/projects/404").accept("application/problem+json"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.type").value("about:blank"))
+                .andExpect(jsonPath("$.title").value("Resource not found"))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.detail").value("StartupProject with id 404 not found"));
     }
 }
