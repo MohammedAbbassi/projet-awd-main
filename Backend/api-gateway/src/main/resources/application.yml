@@ -11,6 +11,7 @@ spring:
           enabled: true
           lower-case-service-id: true
       globalcors:
+        add-to-simple-url-handler-mapping: true
         cors-configurations:
           '[/**]':
             allowedOriginPatterns:
@@ -25,6 +26,10 @@ spring:
             allowedHeaders:
               - "*"
             allowCredentials: false
+      # Downstream services emit their own CORS headers; collapse them so the
+      # browser never receives a duplicated Access-Control-Allow-Origin.
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_UNIQUE
       routes:
         # 1. Identity & Access Service (port 8082)
         - id: IDENTITY-SWAGGER
@@ -153,7 +158,7 @@ spring:
         - id: ORDER-INVENTORY-SERVICE
           uri: lb://order-inventory-service
           predicates:
-            - Path=/api/v1/orders/**, /api/v1/inventory/**, /api/v1/deliveries/**
+            - Path=/api/v1/orders/**, /api/v1/inventory/**, /api/v1/deliveries/**, /api/v1/movements/**, /api/v1/stock/**
           filters:
             - name: CircuitBreaker
               args:
