@@ -13,7 +13,7 @@
 
     <artifactId>api-gateway</artifactId>
     <name>api-gateway</name>
-    <description>Spring Cloud API Gateway - single edge entry point (port 8085)</description>
+    <description>Spring Cloud API Gateway - single edge entry point (port 8080)</description>
 
     <dependencies>
         <dependency>
@@ -32,6 +32,22 @@
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
             <version>${springdoc.version}</version>
+        </dependency>
+
+        <!-- Edge JWT validation (SOP-105) -->
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <scope>runtime</scope>
         </dependency>
     </dependencies>
 

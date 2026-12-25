@@ -1,10 +1,14 @@
-package com.tijara360.analytics.domain;
+package com.tijara360.analytics.entity;
 
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Generated analytical report: title, report type, generation date and export metadata.
+ * Formal statistical report generated for a specific period.
+ * One report owns many {@link KPI} entities and may belong to a {@link Dashboard}.
  */
 @Entity
 @Table(name = "analytics_reports")
@@ -22,8 +26,8 @@ public class AnalyticsReport {
     private String title;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private ReportType type;
+    @Column(name = "report_type", nullable = false)
+    private ReportType reportType;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -38,12 +42,12 @@ public class AnalyticsReport {
     @Column(name = "export_format")
     private String exportFormat;
 
-    @Column(name = "exported_file_path")
-    private String exportedFilePath;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "dashboard_id")
     private Dashboard dashboard;
+
+    @OneToMany(mappedBy = "report", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<KPI> kpis = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
@@ -51,10 +55,15 @@ public class AnalyticsReport {
     public AnalyticsReport() {
     }
 
-    public AnalyticsReport(String title, ReportType type, String period) {
+    public AnalyticsReport(String title, ReportType reportType, String period) {
         this.title = title;
-        this.type = type;
+        this.reportType = reportType;
         this.period = period;
+    }
+
+    public void addKpi(KPI kpi) {
+        kpis.add(kpi);
+        kpi.setReport(this);
     }
 
     public Long getId() {
@@ -73,12 +82,12 @@ public class AnalyticsReport {
         this.title = title;
     }
 
-    public ReportType getType() {
-        return type;
+    public ReportType getReportType() {
+        return reportType;
     }
 
-    public void setType(ReportType type) {
-        this.type = type;
+    public void setReportType(ReportType reportType) {
+        this.reportType = reportType;
     }
 
     public ReportStatus getStatus() {
@@ -113,20 +122,20 @@ public class AnalyticsReport {
         this.exportFormat = exportFormat;
     }
 
-    public String getExportedFilePath() {
-        return exportedFilePath;
-    }
-
-    public void setExportedFilePath(String exportedFilePath) {
-        this.exportedFilePath = exportedFilePath;
-    }
-
     public Dashboard getDashboard() {
         return dashboard;
     }
 
     public void setDashboard(Dashboard dashboard) {
         this.dashboard = dashboard;
+    }
+
+    public List<KPI> getKpis() {
+        return kpis;
+    }
+
+    public void setKpis(List<KPI> kpis) {
+        this.kpis = kpis;
     }
 
     public LocalDateTime getCreatedAt() {

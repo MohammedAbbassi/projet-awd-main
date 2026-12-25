@@ -2,9 +2,9 @@ spring:
   application:
     name: analytics-service
 
-  # --- Database-per-Service isolation: analytics_db ---
+  # --- Database-per-Service isolation: analytics_db (SOP-102) ---
   datasource:
-    url: jdbc:mysql://localhost:3306/analytics_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    url: ${ANALYTICS_DB_URL:jdbc:mysql://localhost:3307/analytics_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
     username: ${MYSQL_USER:root}
     password: ${MYSQL_PASSWORD:password}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -15,33 +15,39 @@ spring:
     properties:
       hibernate:
         format_sql: true
+
+  # --- RabbitMQ event bus (SOP-104) ---
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        missing-queues-fatal: false
 
 server:
-  port: 8087
+  port: ${SERVER_PORT:8087}
 
 # --- Eureka Discovery Configuration (SOP-103) ---
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
     healthcheck:
       enabled: true
   instance:
-    # Co-located stack (mail01): always advertise loopback so peers on this
-    # host never resolve a VPN/virtual-adapter IP (e.g. 169.254.x.x).
-    prefer-ip-address: true
-    ip-address: 127.0.0.1
+    # Host registration defaults to localhost for co-located local runs; the
+    # Docker manifest overrides EUREKA_INSTANCE_HOST with the container name.
+    hostname: ${EUREKA_INSTANCE_HOST:localhost}
+    prefer-ip-address: ${EUREKA_PREFER_IP:false}
     lease-renewal-interval-in-seconds: 30
     lease-expiration-in-seconds: 90
 
-# --- Observability (SOP-103) ---
+# --- Observability (SOP-105) ---
 management:
   endpoints:
     web:
@@ -51,10 +57,22 @@ management:
     health:
       show-details: always
 
-# --- OpenAPI / Swagger UI (SOP-104) ---
+# --- OpenAPI / Swagger UI (SOP-106 Step 5) ---
 springdoc:
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
     operations-sorter: method
+
+# --- Security & inter-service clients (SOP-104, SOP-105) ---
+analytics:
+  security:
+    jwt:
+      # Shared HS256/HS512 secret with the Auth/Identity Service and API Gateway.
+      secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  clients:
+    # Logical Eureka service id resolved by OpenFeign (no hardcoded host/port).
+    startup-service: ${STARTUP_SERVICE_NAME:startup-service}
+  openapi:
+    server-url: ${GATEWAY_URL:http://localhost:8080}

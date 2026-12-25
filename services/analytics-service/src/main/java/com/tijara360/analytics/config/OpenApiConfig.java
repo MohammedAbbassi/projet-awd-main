@@ -17,15 +17,13 @@ import java.util.List;
 public class OpenApiConfig {
 
     /**
-     * @param gatewayUrl advertised as the OpenAPI {@code servers} entry so the
-     *                   aggregated Swagger UI at the Gateway executes every call
-     *                   through the edge (SOP: external clients never address
-     *                   services directly). Falls back to the local port when
-     *                   the property is absent.
+     * The API Gateway is advertised as the OpenAPI {@code servers} entry so the
+     * aggregated Swagger UI executes every call through the single edge entry
+     * point (SOP-106 Step 5). Falls back to the local Gateway port.
      */
     @Bean
     public OpenAPI analyticsServiceOpenApi(
-            @Value("${analytics.openapi.server-url:http://localhost:8085}") String gatewayUrl) {
+            @Value("${analytics.openapi.server-url:http://localhost:8080}") String gatewayUrl) {
         return new OpenAPI()
                 .servers(List.of(new Server()
                         .url(gatewayUrl)
@@ -35,19 +33,20 @@ public class OpenApiConfig {
                         .description("""
                                 Autonomous bounded context for business analytics, KPI calculations,
                                 metric aggregations and statistical reporting.
-                                Exposed through the Spring Cloud API Gateway (http://localhost:8085/swagger-ui.html).
+                                Exposed through the Spring Cloud API Gateway (http://localhost:8080/swagger-ui.html).
                                 """)
                         .version("1.0.0")
                         .contact(new Contact()
                                 .name("Tijara360 Engineering Team")
                                 .email("engineering@tijara360.com")))
-                // Declaring the scheme is what makes Swagger UI render the
-                // Authorize button; requests then carry the bearer token.
+                // Declaring the scheme renders the Authorize button; paste the JWT
+                // bearer token issued by the Auth/Identity Service.
                 .components(new Components()
                         .addSecuritySchemes("bearerAuth", new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer")
-                                .description("Paste the shared dev token: tijara360-dev-token")))
+                                .bearerFormat("JWT")
+                                .description("JWT bearer token issued by the Auth/Identity Service")))
                 .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
     }
 }

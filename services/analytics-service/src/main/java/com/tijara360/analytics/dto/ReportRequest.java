@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 
 /**
- * Request body of POST /reports: {"type": "SUMMARY", "period": "MONTHLY"}
+ * Request body of POST /reports: {"type": "SUMMARY", "period": "MONTHLY"}.
  */
 public record ReportRequest(
         @NotBlank(message = "report type must not be blank")

@@ -1,31 +1,199 @@
+name: tijara360
+
+# Tijara360 Analytics stack (SOP-107).
+# Databases use the official stock mysql:8.0 image (no custom DB image).
+# The teammate Startup Builder service is declared under the "startup" profile
+# so the analytics stack runs standalone until that module is merged:
+#   docker compose up -d --build
+#   docker compose --profile startup up -d --build
 services:
-  mysql:
-    image: mysql:8.0
-    container_name: tijara360-mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: password
-      TZ: UTC
-    ports:
-      - "3306:3306"
-    volumes:
-      - mysql-data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
 
   rabbitmq:
     image: rabbitmq:3.13-management
     container_name: tijara360-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-tijara360}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-tijara360}
+      TZ: UTC
     ports:
       - "5672:5672"
       - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 12
+      start_period: 20s
+    networks:
+      - tijara360-net
+
+  analytics-db:
+    image: mysql:8.0
+    container_name: tijara360-analytics-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}
+      MYSQL_DATABASE: analytics_db
+      TZ: UTC
+    ports:
+      - "3307:3306"
+    volumes:
+      - analytics-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    networks:
+      - tijara360-net
+
+  startup-db:
+    image: mysql:8.0
+    container_name: tijara360-startup-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}
+      MYSQL_DATABASE: startup_db
+      TZ: UTC
+    ports:
+      - "3308:3306"
+    volumes:
+      - startup-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    networks:
+      - tijara360-net
+
+  eureka-server:
+    build:
+      context: .
+      dockerfile: services/discovery-server/Dockerfile
+    image: tijara360/discovery-server:1.0.0
+    container_name: tijara360-eureka-server
+    restart: unless-stopped
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8761/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 40s
+    networks:
+      - tijara360-net
+
+  analytics-service:
+    build:
+      context: .
+      dockerfile: services/analytics-service/Dockerfile
+    image: tijara360/analytics-service:1.0.0
+    container_name: tijara360-analytics-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8087
+      ANALYTICS_DB_URL: jdbc:mysql://analytics-db:3306/analytics_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-tijara360}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-tijara360}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOST: analytics-service
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      STARTUP_SERVICE_NAME: startup-service
+      GATEWAY_URL: http://localhost:8080
+    ports:
+      - "8087:8087"
+    depends_on:
+      analytics-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8087/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+    networks:
+      - tijara360-net
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    image: tijara360/api-gateway:1.0.0
+    container_name: tijara360-api-gateway
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8080
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOST: api-gateway
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    ports:
+      - "8080:8080"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      analytics-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 45s
+    networks:
+      - tijara360-net
+
+  # Teammate Startup Builder Service (built from its own branch/module).
+  # Enabled with: docker compose --profile startup up -d --build
+  # Override STARTUP_SERVICE_CONTEXT if the module lives at another path.
+  startup-service:
+    profiles: ["startup"]
+    build:
+      context: ${STARTUP_SERVICE_CONTEXT:-./Backend/startup-service}
+    image: ${STARTUP_SERVICE_IMAGE:-tijara360/startup-service:1.0.0}
+    container_name: tijara360-startup-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8082
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      SPRING_DATASOURCE_URL: jdbc:mysql://startup-db:3306/startup_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-tijara360}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-tijara360}
+    ports:
+      - "8082:8082"
+    depends_on:
+      startup-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - tijara360-net
+
+networks:
+  tijara360-net:
+    driver: bridge
 
 volumes:
-  mysql-data:
+  rabbitmq-data:
+  analytics-db-data:
+  startup-db-data:

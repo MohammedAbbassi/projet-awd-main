@@ -1,6 +1,6 @@
 package com.tijara360.analytics.repository;
 
-import com.tijara360.analytics.domain.AnalyticsData;
+import com.tijara360.analytics.entity.AnalyticsData;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,8 +13,18 @@ public interface AnalyticsDataRepository extends JpaRepository<AnalyticsData, Lo
     List<AnalyticsData> findByDataTypeAndCollectedAtBetweenOrderByCollectedAtAsc(
             String dataType, LocalDateTime from, LocalDateTime to);
 
+    List<AnalyticsData> findByDataTypeAndStoreIdAndCollectedAtBetween(
+            String dataType, Long storeId, LocalDateTime from, LocalDateTime to);
+
+    List<AnalyticsData> findByDataTypeAndCollectedAtAfter(String dataType, LocalDateTime from);
+
+    List<AnalyticsData> findByDataTypeAndStoreIdAndCollectedAtAfter(
+            String dataType, Long storeId, LocalDateTime from);
+
+    long countByDataType(String dataType);
+
     @Query("""
-            SELECT d.dataType, COALESCE(SUM(d.value), 0)
+            SELECT d.dataType, COALESCE(SUM(d.value), 0) AS totalValue
             FROM AnalyticsData d
             WHERE d.collectedAt BETWEEN :from AND :to
               AND (:storeId IS NULL OR d.storeId = :storeId)

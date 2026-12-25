@@ -3,9 +3,11 @@ package com.tijara360.analytics;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
+import org.springframework.cloud.openfeign.EnableFeignClients;
 
 @SpringBootApplication
 @EnableDiscoveryClient
+@EnableFeignClients(basePackages = "com.tijara360.analytics.client")
 public class AnalyticsServiceApplication {
 
     public static void main(String[] args) {

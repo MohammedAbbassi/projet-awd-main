@@ -2,14 +2,16 @@ package com.tijara360.analytics.service;
 
 import com.tijara360.analytics.dto.DashboardResponse;
 import com.tijara360.analytics.dto.SalesPoint;
-import com.tijara360.analytics.domain.AnalyticsData;
+import com.tijara360.analytics.entity.AnalyticsData;
 import com.tijara360.analytics.repository.AnalyticsDataRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.WeekFields;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -24,6 +26,8 @@ public class AnalyticsQueryService {
             Set.of("TODAY", "WEEK", "MONTH", "QUARTER", "YEAR");
     private static final Set<String> VALID_GROUP_BY =
             Set.of("DAY", "WEEK", "MONTH");
+    private static final DateTimeFormatter TIMESTAMP_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     private final AnalyticsDataRepository analyticsDataRepository;
 
@@ -33,11 +37,11 @@ public class AnalyticsQueryService {
 
     /**
      * GET /analytics/dashboard?storeId={id}&period={term}
-     * Aggregates raw analytics data into {revenue, orders, topProducts}.
+     * Aggregates raw analytics data into {"revenue", "orders", "topProducts"}.
      */
     @Transactional(readOnly = true)
     public DashboardResponse buildDashboard(Long storeId, String period) {
-        String effectivePeriod = (period == null || period.isBlank()) ? "MONTH" : period.toUpperCase();
+        String effectivePeriod = (period == null || period.isBlank()) ? "MONTH" : period.trim().toUpperCase();
         if (!VALID_PERIODS.contains(effectivePeriod)) {
             throw new IllegalArgumentException(
                     "period must be one of " + VALID_PERIODS);
@@ -45,41 +49,40 @@ public class AnalyticsQueryService {
         LocalDateTime from = startOf(effectivePeriod);
         LocalDateTime to = LocalDateTime.now().plusSeconds(1);
 
-        List<AnalyticsData> rows = analyticsDataRepository
-                .findByDataTypeAndCollectedAtBetweenOrderByCollectedAtAsc("ORDER_PLACED", from, to)
-                .stream()
-                .filter(d -> storeId == null || storeId.equals(d.getStoreId()))
-                .collect(Collectors.toList());
+        List<AnalyticsData> orderRows = withinStore(
+                analyticsDataRepository.findByDataTypeAndCollectedAtBetweenOrderByCollectedAtAsc(
+                        "ORDER_PLACED", from, to), storeId);
+        double revenue = orderRows.stream().mapToDouble(AnalyticsData::getValue).sum();
+        long orders = orderRows.size();
 
-        double revenue = rows.stream().mapToDouble(AnalyticsData::getValue).sum();
-        long orders = rows.size();
-
-        // topProducts: PRODUCT_SOLD rows grouped by sourceReference (product name)
-        List<AnalyticsData> productRows = analyticsDataRepository
-                .findByDataTypeAndCollectedAtBetweenOrderByCollectedAtAsc("PRODUCT_SOLD", from, to)
-                .stream()
-                .filter(d -> storeId == null || storeId.equals(d.getStoreId()))
-                .collect(Collectors.toList());
-
-        Map<String, long[]> byProduct = new LinkedHashMap<>();
-        for (AnalyticsData d : productRows) {
-            String product = d.getSourceReference() == null ? "unknown" : d.getSourceReference();
-            // value encodes quantity sold; store count in [0], revenue in [1]
-            long[] acc = byProduct.computeIfAbsent(product, k -> new long[]{0, 0});
-            acc[0] += d.getValue().longValue();
+        // Quantities and revenue of sold product lines, grouped by product name.
+        Map<String, Long> quantityByProduct = new LinkedHashMap<>();
+        for (AnalyticsData d : withinStore(
+                analyticsDataRepository.findByDataTypeAndCollectedAtBetweenOrderByCollectedAtAsc(
+                        "PRODUCT_SOLD", from, to), storeId)) {
+            String product = productName(d);
+            quantityByProduct.merge(product, d.getValue().longValue(), Long::sum);
         }
-        List<DashboardResponse.TopProduct> topProducts = byProduct.entrySet().stream()
-                .sorted((a, b) -> Long.compare(b.getValue()[0], a.getValue()[0]))
+        Map<String, Double> revenueByProduct = new HashMap<>();
+        for (AnalyticsData d : withinStore(
+                analyticsDataRepository.findByDataTypeAndCollectedAtBetweenOrderByCollectedAtAsc(
+                        "PRODUCT_REVENUE", from, to), storeId)) {
+            revenueByProduct.merge(productName(d), d.getValue(), Double::sum);
+        }
+
+        List<DashboardResponse.TopProduct> topProducts = quantityByProduct.entrySet().stream()
+                .sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
                 .limit(5)
-                .map(e -> new DashboardResponse.TopProduct(e.getKey(), e.getValue()[0], e.getValue()[1]))
+                .map(e -> new DashboardResponse.TopProduct(
+                        e.getKey(), e.getValue(), revenueByProduct.getOrDefault(e.getKey(), 0.0)))
                 .collect(Collectors.toList());
 
-        return new DashboardResponse(storeId, effectivePeriod, revenue, orders, topProducts);
+        return new DashboardResponse(revenue, orders, topProducts);
     }
 
     /**
      * GET /analytics/sales?from={date}&to={date}&groupBy={unit}
-     * Returns a time-series sales aggregation array.
+     * Returns a time-series list of {"timestamp", "value"} sales revenue points.
      */
     @Transactional(readOnly = true)
     public List<SalesPoint> salesSeries(String from, String to, String groupBy) {
@@ -94,34 +97,52 @@ public class AnalyticsQueryService {
         if (fromDate.isAfter(toDate)) {
             throw new IllegalArgumentException("from date must not be after to date");
         }
-        String effectiveGroupBy = (groupBy == null || groupBy.isBlank()) ? "DAY" : groupBy.toUpperCase();
+        String effectiveGroupBy = (groupBy == null || groupBy.isBlank()) ? "DAY" : groupBy.trim().toUpperCase();
         if (!VALID_GROUP_BY.contains(effectiveGroupBy)) {
             throw new IllegalArgumentException("groupBy must be one of " + VALID_GROUP_BY);
         }
 
         LocalDateTime fromTs = fromDate.atStartOfDay();
-        LocalDateTime toTs = toDate.plusDays(1).atStartOfDay();
+        LocalDateTime toTs = toDate.plusDays(1).atStartOfDay().minusNanos(1);
+
+        // Pre-fill every bucket in the range so the series is continuous.
+        Map<LocalDate, Double> buckets = new TreeMap<>();
+        for (LocalDate cursor = fromDate; !cursor.isAfter(toDate); cursor = cursor.plusDays(1)) {
+            buckets.put(bucketKey(cursor, effectiveGroupBy), 0.0);
+        }
 
         List<AnalyticsData> orders = analyticsDataRepository
                 .findByDataTypeAndCollectedAtBetweenOrderByCollectedAtAsc("ORDER_PLACED", fromTs, toTs);
-
-        // Bucket by day/week/month
-        Map<LocalDate, double[]> buckets = new TreeMap<>();
         for (AnalyticsData d : orders) {
-            LocalDate day = d.getCollectedAt().toLocalDate();
-            LocalDate key = switch (effectiveGroupBy) {
-                case "WEEK" -> day.with(java.time.temporal.WeekFields.ISO.dayOfWeek(), 1);
-                case "MONTH" -> day.withDayOfMonth(1);
-                default -> day;
-            };
-            double[] acc = buckets.computeIfAbsent(key, k -> new double[]{0, 0});
-            acc[0] += 1;          // orders
-            acc[1] += d.getValue(); // revenue
+            LocalDate key = bucketKey(d.getCollectedAt().toLocalDate(), effectiveGroupBy);
+            buckets.merge(key, d.getValue(), Double::sum);
         }
 
-        List<SalesPoint> result = new ArrayList<>();
-        buckets.forEach((day, acc) -> result.add(new SalesPoint(day, (long) acc[0], acc[1])));
+        List<SalesPoint> result = new ArrayList<>(buckets.size());
+        buckets.forEach((bucketStart, value) -> result.add(new SalesPoint(
+                bucketStart.atStartOfDay().format(TIMESTAMP_FORMAT), value)));
         return result;
+    }
+
+    private static LocalDate bucketKey(LocalDate day, String groupBy) {
+        return switch (groupBy) {
+            case "WEEK" -> day.with(WeekFields.ISO.dayOfWeek(), 1);
+            case "MONTH" -> day.withDayOfMonth(1);
+            default -> day;
+        };
+    }
+
+    private static List<AnalyticsData> withinStore(List<AnalyticsData> rows, Long storeId) {
+        if (storeId == null) {
+            return rows;
+        }
+        return rows.stream()
+                .filter(d -> storeId.equals(d.getStoreId()))
+                .collect(Collectors.toList());
+    }
+
+    private static String productName(AnalyticsData d) {
+        return d.getSourceReference() == null ? "unknown" : d.getSourceReference();
     }
 
     private LocalDateTime startOf(String period) {

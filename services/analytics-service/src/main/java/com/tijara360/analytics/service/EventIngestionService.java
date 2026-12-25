@@ -1,8 +1,8 @@
 package com.tijara360.analytics.service;
 
-import com.tijara360.analytics.domain.AnalyticsData;
-import com.tijara360.analytics.domain.DataSource;
-import com.tijara360.analytics.domain.KPI;
+import com.tijara360.analytics.entity.AnalyticsData;
+import com.tijara360.analytics.entity.DataSource;
+import com.tijara360.analytics.entity.KPI;
 import com.tijara360.analytics.repository.AnalyticsDataRepository;
 import com.tijara360.analytics.repository.DataSourceRepository;
 import com.tijara360.analytics.repository.KPIRepository;
@@ -16,7 +16,7 @@ import java.util.List;
 
 /**
  * Writes raw analytics rows and recalculates KPIs whenever a business event
- * arrives from a peer microservice. Owns analytics_db exclusively.
+ * arrives from a peer microservice. Owns analytics_db exclusively (SOP-102).
  */
 @Service
 public class EventIngestionService {
@@ -43,68 +43,110 @@ public class EventIngestionService {
     public void ingestOrderCreated(long storeId, double totalAmount,
                                    List<ProductSale> items, LocalDateTime occurredAt) {
         LocalDateTime at = occurredAt != null ? occurredAt : LocalDateTime.now();
+        Long store = storeId > 0 ? storeId : null;
+        DataSource source = touchDataSource("order-service", "RABBITMQ_EVENT", null);
 
-        AnalyticsData order = new AnalyticsData("ORDER_PLACED", totalAmount, storeId);
-        order.setCollectedAt(at);
-        dataRepository.save(order);
+        saveData(source, "ORDER_PLACED", totalAmount, store, null, null, at);
 
         if (items != null) {
             for (ProductSale item : items) {
-                AnalyticsData sold = new AnalyticsData("PRODUCT_SOLD", (double) item.quantity(), storeId);
-                sold.setSourceReference(item.productName());
-                sold.setCollectedAt(at);
-                dataRepository.save(sold);
+                String product = (item.productName() == null || item.productName().isBlank())
+                        ? "unknown" : item.productName();
+                saveData(source, "PRODUCT_SOLD", (double) item.quantity(), store, null, product, at);
+                saveData(source, "PRODUCT_REVENUE",
+                        item.quantity() * item.unitPrice(), store, null, product, at);
             }
         }
 
-        touchDataSource("order-service", "RABBITMQ_EVENT");
-        recalculateStoreKpis(storeId);
-        log.debug("OrderCreated ingested for store {}", storeId);
+        recalculateStoreKpis(store);
+        log.debug("OrderCreated ingested for store {}", store);
     }
 
     @Transactional
-    public void ingestUserRegistered(long userId) {
-        dataRepository.save(new AnalyticsData("USER_REGISTERED", 1.0, null));
-        touchDataSource("auth-service", "RABBITMQ_EVENT");
-        recalculateGlobalKpi("TOTAL_USERS", "users");
+    public void ingestUserRegistered(long userId, String email, LocalDateTime occurredAt) {
+        LocalDateTime at = occurredAt != null ? occurredAt : LocalDateTime.now();
+        DataSource source = touchDataSource("auth-service", "RABBITMQ_EVENT", null);
+        String reference = (email != null && !email.isBlank()) ? email : String.valueOf(userId);
+        saveData(source, "USER_REGISTERED", 1.0, null, null, reference, at);
+        recalculateGlobalKpi("TOTAL_USERS", "USER_REGISTERED", "users");
         log.debug("UserRegistered ingested: userId={}", userId);
     }
 
     @Transactional
-    public void ingestPostPublished(long postId, long storeId) {
-        dataRepository.save(new AnalyticsData("POST_PUBLISHED", 1.0, storeId));
-        touchDataSource("marketing-studio-service", "RABBITMQ_EVENT");
-        recalculateStoreKpis(storeId);
-        log.debug("PostPublished ingested: postId={}, storeId={}", postId, storeId);
+    public void ingestPostPublished(long postId, long storeId, String platform,
+                                    Double reach, LocalDateTime occurredAt) {
+        LocalDateTime at = occurredAt != null ? occurredAt : LocalDateTime.now();
+        Long store = storeId > 0 ? storeId : null;
+        DataSource source = touchDataSource("marketing-studio-service", "RABBITMQ_EVENT", null);
+        String reference = (platform != null && !platform.isBlank())
+                ? platform : String.valueOf(postId);
+
+        saveData(source, "POST_PUBLISHED", 1.0, store, null, reference, at);
+        if (reach != null && reach > 0) {
+            saveData(source, "SOCIAL_REACH", reach, store, null, reference, at);
+        }
+
+        if (store != null) {
+            recalculateStoreKpis(store);
+        } else {
+            recalculateGlobalKpi("TOTAL_POSTS", "POST_PUBLISHED", "posts");
+        }
+        log.debug("PostPublished ingested: postId={}, storeId={}", postId, store);
+    }
+
+    /**
+     * Handles ProjectCreated emitted by the Startup Builder Service.
+     * Creates a tracking {@link DataSource} (with a scalar {@code projectId},
+     * never a cross-database foreign key) and records the project metric.
+     */
+    @Transactional
+    public void ingestProjectCreated(long projectId, Long ownerId, String projectName,
+                                     LocalDateTime occurredAt) {
+        LocalDateTime at = occurredAt != null ? occurredAt : LocalDateTime.now();
+        DataSource source = touchDataSource("startup-service", "RABBITMQ_EVENT", projectId);
+        saveData(source, "PROJECT_CREATED", 1.0, null, projectId, projectName, at);
+        recalculateGlobalKpi("TOTAL_PROJECTS", "PROJECT_CREATED", "projects");
+        log.debug("ProjectCreated ingested: projectId={}, ownerId={}", projectId, ownerId);
+    }
+
+    private void saveData(DataSource source, String dataType, double value, Long storeId,
+                          Long projectId, String reference, LocalDateTime at) {
+        AnalyticsData row = new AnalyticsData(dataType, value, storeId);
+        row.setCollectedAt(at);
+        row.setProjectId(projectId);
+        row.setSourceReference(reference);
+        row.setDataSource(source);
+        dataRepository.save(row);
     }
 
     private void recalculateStoreKpis(Long storeId) {
-        if (storeId == 0) {
+        if (storeId == null) {
             return;
         }
         LocalDateTime monthStart = LocalDateTime.now()
                 .withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withNano(0);
 
-        List<AnalyticsData> monthOrders = dataRepository.findAll().stream()
-                .filter(d -> "ORDER_PLACED".equals(d.getDataType()))
-                .filter(d -> storeId == 0 || storeId.equals(d.getStoreId()))
-                .filter(d -> !d.getCollectedAt().isBefore(monthStart))
-                .toList();
-
+        List<AnalyticsData> monthOrders = dataRepository
+                .findByDataTypeAndStoreIdAndCollectedAtAfter("ORDER_PLACED", storeId, monthStart);
         double revenue = monthOrders.stream().mapToDouble(AnalyticsData::getValue).sum();
         upsertKpi(storeId, "MONTHLY_REVENUE", revenue, "TND");
         upsertKpi(storeId, "ORDER_VOLUME", (double) monthOrders.size(), "orders");
+
+        long posts = dataRepository
+                .findByDataTypeAndStoreIdAndCollectedAtAfter("POST_PUBLISHED", storeId, monthStart)
+                .size();
+        upsertKpi(storeId, "MONTHLY_POSTS", (double) posts, "posts");
     }
 
-    private void recalculateGlobalKpi(String metricName, String unit) {
-        long users = dataRepository.findAll().stream()
-                .filter(d -> "USER_REGISTERED".equals(d.getDataType()))
-                .count();
-        upsertKpi(null, metricName, (double) users, unit);
+    private void recalculateGlobalKpi(String metricName, String dataType, String unit) {
+        long count = dataRepository.countByDataType(dataType);
+        upsertKpi(null, metricName, (double) count, unit);
     }
 
     private void upsertKpi(Long storeId, String metricName, double value, String unit) {
-        KPI kpi = kpiRepository.findByStoreIdAndMetricName(storeId, metricName)
+        KPI kpi = (storeId == null
+                ? kpiRepository.findFirstByReportIsNullAndStoreIdIsNullAndNameOrderByIdDesc(metricName)
+                : kpiRepository.findFirstByReportIsNullAndStoreIdAndNameOrderByIdDesc(storeId, metricName))
                 .orElseGet(() -> new KPI(metricName, value, unit, storeId));
         kpi.setValue(value);
         kpi.setUnit(unit);
@@ -112,10 +154,12 @@ public class EventIngestionService {
         kpiRepository.save(kpi);
     }
 
-    private void touchDataSource(String serviceName, String sourceType) {
-        DataSource source = dataSourceRepository.findByServiceName(serviceName)
-                .orElseGet(() -> new DataSource(serviceName, sourceType));
-        source.setLastSyncedAt(LocalDateTime.now());
-        dataSourceRepository.save(source);
+    private DataSource touchDataSource(String serviceName, String sourceType, Long projectId) {
+        DataSource source = (projectId == null
+                ? dataSourceRepository.findFirstByServiceNameAndProjectIdIsNull(serviceName)
+                : dataSourceRepository.findFirstByServiceNameAndProjectId(serviceName, projectId))
+                .orElseGet(() -> new DataSource(serviceName, sourceType, projectId));
+        source.setLastSyncDate(LocalDateTime.now());
+        return dataSourceRepository.save(source);
     }
 }

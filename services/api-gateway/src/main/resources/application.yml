@@ -5,7 +5,7 @@ spring:
   cloud:
     gateway:
       # Cross-origin safety for the aggregated Swagger UI: the browser page
-      # lives on :8085 while service specs may advertise other hosts/ports.
+      # lives on :8080 while service specs may advertise other hosts/ports.
       globalcors:
         cors-configurations:
           '[/**]':
@@ -28,25 +28,40 @@ spring:
           uri: lb://analytics-service
           predicates:
             - Path=/analytics/**, /reports/**
+        # Startup Builder Service route (SOP-103)
+        - id: STARTUP-SERVICE
+          uri: lb://startup-service
+          predicates:
+            - Path=/projects/**, /milestones/**
 
 server:
-  port: 8085
+  port: ${SERVER_PORT:8080}
 
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
+    healthcheck:
+      enabled: true
   instance:
-    prefer-ip-address: true
-    ip-address: 127.0.0.1
+    hostname: ${EUREKA_INSTANCE_HOST:localhost}
+    prefer-ip-address: ${EUREKA_PREFER_IP:false}
+    lease-renewal-interval-in-seconds: 30
+    lease-expiration-in-seconds: 90
 
 springdoc:
   swagger-ui:
     urls:
       - name: Analytics Service
         url: /analytics/v3/api-docs
+
+gateway:
+  security:
+    jwt:
+      # Shared with the Auth/Identity Service and downstream microservices.
+      secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
 
 management:
   endpoints:
