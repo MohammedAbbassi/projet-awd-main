@@ -17,7 +17,7 @@ All published ports are bound to `127.0.0.1`. H2 data is stored in the named Doc
 
 Use JDK 21 for local Maven builds. For the containerized stack, Docker Desktop and a running Docker Engine are required.
 
-Create the local secrets file from the template and choose a private RabbitMQ password:
+Create the local secrets file from the template and set a private Docker RabbitMQ username and long password. Keep the dedicated non-guest account: RabbitMQ restricts its built-in `guest` account to loopback connections, but the Startup Builder container connects to the broker over the Docker network:
 
 ```powershell
 Copy-Item .env.example .env
@@ -60,7 +60,7 @@ The `Backend/*` directories are placeholders only; they are not separate deploye
 - Startup Builder health: http://localhost:8085/actuator/health
 - RabbitMQ Management: http://localhost:15673
 
-RabbitMQ Management uses the username and password configured in the local `.env` file.
+RabbitMQ Management uses the dedicated username and password configured in the local `.env` file. The Compose broker is available on host port `5673` (management UI `15673`); its internal AMQP port is `5672`. This is separate from a locally installed Windows RabbitMQ service on `localhost:5672`, for which the Spring Boot local-development defaults are `guest` / `guest`. Do not set the Docker broker account to `guest`, because RabbitMQ blocks remote guest connections by default.
 
 ## Stop safely
 

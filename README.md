@@ -50,7 +50,7 @@ $env:JAVA_HOME
 Copy-Item .env.example .env
 ```
 
-2. Edit `.env` and set a private RabbitMQ username and password. Do not commit `.env`; commit only the safe template `.env.example`.
+2. Edit `.env` and set a private Docker RabbitMQ username and a long password. Keep the dedicated non-guest account: the built-in `guest` account is restricted to loopback clients and cannot be used by the Startup Builder container over the Compose network. Do not commit `.env`; commit only the safe template `.env.example`.
 
 3. Validate Compose configuration and start the services:
 
@@ -103,6 +103,8 @@ Eureka and Gateway are independent Maven projects with their own POMs. The root 
 ```
 
 For the normal integrated environment, prefer Docker Compose so the applications use the internal service DNS names (`eureka-server` and `rabbitmq`) configured by Compose.
+
+For local development outside Docker, the Startup Builder service connects to the RabbitMQ broker on localhost:5672 and defaults to guest / guest (or the SPRING_RABBITMQ_USERNAME and SPRING_RABBITMQ_PASSWORD environment variables). In Docker Compose, the container connects to abbitmq:5672 and receives the dedicated credentials from .env. The Compose broker is published to host port 5673, so it remains separate from a locally installed RabbitMQ service on port 5672.
 
 ## Local URLs
 
