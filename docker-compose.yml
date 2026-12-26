@@ -198,6 +198,25 @@ services:
     networks:
       - tijara360-net
 
+  # Independent Startup Builder user interface. The browser talks to the public Gateway URL.
+  startup-builder-frontend:
+    build:
+      context: ./Frontend/startup-builder-ui
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${STARTUP_PUBLIC_API_URL:-http://localhost:8080}
+    image: tijara360/startup-builder-frontend:1.0.0
+    container_name: tijara360-startup-builder-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - "3001:3000"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - tijara360-net
 networks:
   tijara360-net:
     driver: bridge

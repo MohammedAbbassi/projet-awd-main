@@ -55,3 +55,8 @@ application-local.properties
 **/data/*.trace.db
 **/data/*.lock.db
 Frontend/startup-builder-ui-angular-backup/
+
+# Nested application build/dependency outputs (including independent frontends)
+**/node_modules/
+**/.next/
+**/tsconfig.tsbuildinfo

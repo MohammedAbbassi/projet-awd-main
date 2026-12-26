@@ -85,3 +85,23 @@ Les deux services conservent leur propre base MySQL et leur propre compte : `sta
 Les deux services démarrent ensemble ; chaque service conserve sa base et son compte MySQL.
 
 Le compte démo du frontend utilise des données simulées pour les modules non connectés. Startup Builder et Analytics appellent leurs vrais backends et nécessitent une session JWT valide émise par le service Identity. La valeur JWT_SECRET du Gateway et du service Analytics doit correspondre à celle du service Identity.
+
+## Startup Builder — microservice autonome
+
+Startup Builder possède ses trois composants séparés :
+
+- **Backend** : `Backend/startup-service`, Spring Boot / Eureka `startup-service`, port `8082`.
+- **Frontend dédié** : `Frontend/startup-builder-ui`, application Next.js indépendante, port `3001`.
+- **Base de données** : MySQL `startup_builder_db`, compte `startup_app`, volume `startup-db-data`, exposé sur le port hôte `3308`.
+
+Le frontend dédié appelle le Gateway (`http://localhost:8080/api/**`). Le service Startup Builder est seul propriétaire de sa base ; il publie ses événements de projet via RabbitMQ, consommés par Analytics. Le menu Startup de l'application principale redirige vers le frontend dédié.
+
+Lancer le frontend seul en développement :
+
+```powershell
+cd Frontend/startup-builder-ui
+npm ci
+npm run dev
+```
+
+Ouvrir `http://localhost:3001`. Pour démarrer le stack Docker complet, utiliser `docker compose up -d --build` depuis la racine du dépôt.
