@@ -686,6 +686,12 @@ export async function handleDemoRequest<T>(
       period: String(data.period ?? "MONTH"),
       generatedAt: nowIso(),
       exportFormat: String(data.exportFormat ?? "PDF"),
+      kpis: [
+        { id: 1, name: "TOTAL_REVENUE", value: 128400, unit: "TND", calculatedAt: nowIso() },
+        { id: 2, name: "TOTAL_ORDERS", value: 312, unit: "orders", calculatedAt: nowIso() },
+        { id: 3, name: "TOTAL_USERS", value: 48, unit: "users", calculatedAt: nowIso() },
+        { id: 4, name: "TOTAL_PROJECTS", value: 12, unit: "projects", calculatedAt: nowIso() },
+      ],
     };
     return { reportId: id, status: "ACCEPTED" } as ReportAccepted as T;
   }

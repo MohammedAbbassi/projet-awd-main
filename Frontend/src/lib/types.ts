@@ -307,6 +307,14 @@ export interface ReportAccepted {
   status: string;
 }
 
+export interface ReportKpi {
+  id: number;
+  name: string;
+  value: number;
+  unit: string;
+  calculatedAt: string;
+}
+
 export interface ReportDetail {
   reportId: number;
   title: string;
@@ -315,6 +323,7 @@ export interface ReportDetail {
   period: string;
   generatedAt: string;
   exportFormat: string;
+  kpis?: ReportKpi[];
 }
 
 /* ---------------------------------------------------------------------- ai */

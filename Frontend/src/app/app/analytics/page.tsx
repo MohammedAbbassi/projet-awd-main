@@ -483,6 +483,25 @@ export default function AnalyticsPage() {
                       Traitement asynchrone en cours…
                     </p>
                   )}
+                  {reportDetail?.kpis && reportDetail.kpis.length > 0 ? (
+                    <div className="mt-3 border-t border-line pt-3">
+                      <p className="label mb-2">Indicateurs</p>
+                      <ul className="space-y-1.5">
+                        {reportDetail.kpis.map((kpi) => (
+                          <li
+                            key={kpi.id}
+                            className="flex items-center justify-between gap-3 text-[12px]"
+                          >
+                            <span className="text-muted">{kpi.name}</span>
+                            <span className="num font-medium text-ink">
+                              {formatNumber(Number(kpi.value) || 0)}
+                              {kpi.unit ? ` ${kpi.unit}` : ""}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <p className="text-[11.5px] leading-relaxed text-muted">
