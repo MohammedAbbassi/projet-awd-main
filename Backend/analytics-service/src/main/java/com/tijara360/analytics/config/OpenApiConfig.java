@@ -7,6 +7,7 @@ import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -15,32 +16,37 @@ import java.util.List;
 @Configuration
 public class OpenApiConfig {
 
+    /**
+     * The API Gateway is advertised as the OpenAPI {@code servers} entry so the
+     * aggregated Swagger UI executes every call through the single edge entry
+     * point (SOP-106 Step 5). Falls back to the local Gateway port.
+     */
     @Bean
-    public OpenAPI analyticsServiceOpenApi() {
-        final String schemeName = "bearerAuth";
+    public OpenAPI analyticsServiceOpenApi(
+            @Value("${analytics.openapi.server-url:http://localhost:8085}") String gatewayUrl) {
         return new OpenAPI()
-                .servers(List.of(
-                        new Server().url("/").description("API Gateway (8085) or Current Server"),
-                        new Server().url("http://localhost:8089").description("Analytics Service Direct")))
+                .servers(List.of(new Server()
+                        .url(gatewayUrl)
+                        .description("Tijara360 API Gateway (edge)")))
                 .info(new Info()
                         .title("Tijara360 Analytics Service API")
                         .description("""
                                 Autonomous bounded context for business analytics, KPI calculations,
                                 metric aggregations and statistical reporting.
-                                Accepts JWT Bearer tokens issued by identity-service (ROLE_USER, ROLE_SELLER, ROLE_ADMIN).
                                 Exposed through the Spring Cloud API Gateway (http://localhost:8085/swagger-ui.html).
                                 """)
                         .version("1.0.0")
                         .contact(new Contact()
                                 .name("Tijara360 Engineering Team")
                                 .email("engineering@tijara360.com")))
-                .addSecurityItem(new SecurityRequirement().addList(schemeName))
+                // Declaring the scheme renders the Authorize button; paste the JWT
+                // bearer token issued by the Auth/Identity Service.
                 .components(new Components()
-                        .addSecuritySchemes(schemeName,
-                                new SecurityScheme()
-                                        .name(schemeName)
-                                        .type(SecurityScheme.Type.HTTP)
-                                        .scheme("bearer")
-                                        .bearerFormat("JWT")));
+                        .addSecuritySchemes("bearerAuth", new SecurityScheme()
+                                .type(SecurityScheme.Type.HTTP)
+                                .scheme("bearer")
+                                .bearerFormat("JWT")
+                                .description("JWT bearer token issued by the Auth/Identity Service")))
+                .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
     }
 }

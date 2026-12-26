@@ -1,14 +1,19 @@
-package com.tijara360.analytics.domain;
+package com.tijara360.analytics.entity;
 
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
 
 /**
- * Granular raw data metric: data type, numeric value and collection timestamp.
+ * Processed raw data record used to calculate KPIs.
+ * <p>
+ * {@code projectId} is a plain scalar reference to the Startup Builder bounded
+ * context: the two services never share a database or a foreign key (SOP-102).
  */
 @Entity
 @Table(name = "analytics_data", indexes = {
-        @Index(name = "idx_analytics_data_type_time", columnList = "data_type, collected_at")
+        @Index(name = "idx_analytics_data_type_time", columnList = "data_type, collected_at"),
+        @Index(name = "idx_analytics_data_store", columnList = "store_id")
 })
 public class AnalyticsData {
 
@@ -19,7 +24,7 @@ public class AnalyticsData {
     @Column(name = "data_type", nullable = false)
     private String dataType;
 
-    @Column(nullable = false)
+    @Column(name = "`value`", nullable = false)
     private Double value;
 
     @Column(name = "collected_at", nullable = false)
@@ -28,8 +33,17 @@ public class AnalyticsData {
     @Column(name = "store_id")
     private Long storeId;
 
+    /** Scalar cross-service reference to startup_db.StartupProject.id (no FK). */
+    @Column(name = "project_id")
+    private Long projectId;
+
+    /** Product name, user id, project name... depending on the data type. */
     @Column(name = "source_reference")
     private String sourceReference;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "data_source_id")
+    private DataSource dataSource;
 
     public AnalyticsData() {
     }
@@ -80,11 +94,27 @@ public class AnalyticsData {
         this.storeId = storeId;
     }
 
+    public Long getProjectId() {
+        return projectId;
+    }
+
+    public void setProjectId(Long projectId) {
+        this.projectId = projectId;
+    }
+
     public String getSourceReference() {
         return sourceReference;
     }
 
     public void setSourceReference(String sourceReference) {
         this.sourceReference = sourceReference;
+    }
+
+    public DataSource getDataSource() {
+        return dataSource;
+    }
+
+    public void setDataSource(DataSource dataSource) {
+        this.dataSource = dataSource;
     }
 }

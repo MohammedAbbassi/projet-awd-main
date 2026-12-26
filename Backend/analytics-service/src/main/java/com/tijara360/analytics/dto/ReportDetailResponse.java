@@ -1,6 +1,7 @@
 package com.tijara360.analytics.dto;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Detailed AnalyticsReport payload returned by GET /reports/{id}.
@@ -12,5 +13,6 @@ public record ReportDetailResponse(
         String status,
         String period,
         LocalDateTime generatedAt,
-        String exportFormat) {
+        String exportFormat,
+        List<KpiResponse> kpis) {
 }

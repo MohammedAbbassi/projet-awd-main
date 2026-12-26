@@ -1,44 +1,44 @@
 package com.tijara360.analytics.service;
 
-import com.tijara360.analytics.domain.AnalyticsReport;
+import com.tijara360.analytics.dto.KpiResponse;
 import com.tijara360.analytics.dto.ReportDetailResponse;
 import com.tijara360.analytics.dto.ReportRequest;
+import com.tijara360.analytics.entity.AnalyticsReport;
 import com.tijara360.analytics.repository.AnalyticsReportRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.util.concurrent.CompletableFuture;
+import java.util.List;
 
 /**
- * Report generation lifecycle: 202 Accepted + asynchronous processing,
- * matching the RFC 9110 semantics of POST /reports.
+ * Report generation lifecycle: POST /reports persists the request as PROCESSING
+ * and delegates the heavy aggregation to an asynchronous worker so the request
+ * can return 202 Accepted immediately (SOP-101).
  */
 @Service
 public class ReportService {
 
-    private static final Logger log = LoggerFactory.getLogger(ReportService.class);
-
     private final AnalyticsReportRepository reportRepository;
+    private final ReportGenerationWorker generationWorker;
 
-    public ReportService(AnalyticsReportRepository reportRepository) {
+    public ReportService(AnalyticsReportRepository reportRepository,
+                         ReportGenerationWorker generationWorker) {
         this.reportRepository = reportRepository;
+        this.generationWorker = generationWorker;
     }
 
     /**
      * Persists the report request as PROCESSING and kicks off async generation.
+     * Repository.save commits before the worker starts, preventing a race where
+     * the async thread cannot find the freshly created report.
      *
      * @return the generated report id
      */
-    @Transactional
     public long submitReport(ReportRequest request) {
         AnalyticsReport.ReportType type;
         try {
-            type = AnalyticsReport.ReportType.valueOf(request.type().toUpperCase());
-        } catch (IllegalArgumentException e) {
+            type = AnalyticsReport.ReportType.valueOf(request.type().trim().toUpperCase());
+        } catch (IllegalArgumentException | NullPointerException e) {
             throw new IllegalArgumentException(
                     "type must be one of SUMMARY, SALES, KPI, INVENTORY, AUDIENCE");
         }
@@ -49,51 +49,31 @@ public class ReportService {
         report = reportRepository.save(report);
         long reportId = report.getId();
 
-        generateAsync(reportId);
+        generationWorker.generateAsync(reportId);
         return reportId;
-    }
-
-    @Async
-    public CompletableFuture<Void> generateAsync(long reportId) {
-        try {
-            // Simulated heavy aggregation work
-            Thread.sleep(500);
-            reportRepository.findById(reportId).ifPresent(report -> {
-                report.setStatus(AnalyticsReport.ReportStatus.COMPLETED);
-                report.setGeneratedAt(LocalDateTime.now());
-                report.setExportFormat("JSON");
-                reportRepository.save(report);
-            });
-            log.info("Report {} generated successfully", reportId);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            markFailed(reportId);
-        } catch (Exception e) {
-            log.error("Report {} generation failed", reportId, e);
-            markFailed(reportId);
-        }
-        return CompletableFuture.completedFuture(null);
-    }
-
-    private void markFailed(long reportId) {
-        reportRepository.findById(reportId).ifPresent(report -> {
-            report.setStatus(AnalyticsReport.ReportStatus.FAILED);
-            reportRepository.save(report);
-        });
     }
 
     @Transactional(readOnly = true)
     public ReportDetailResponse getReport(long id) {
         AnalyticsReport report = reportRepository.findById(id)
                 .orElseThrow(() -> new ReportNotFoundException(id));
+        List<KpiResponse> kpis = report.getKpis().stream()
+                .map(k -> new KpiResponse(
+                        k.getId(),
+                        k.getName(),
+                        k.getValue(),
+                        k.getUnit(),
+                        k.getCalculatedAt()))
+                .toList();
         return new ReportDetailResponse(
                 report.getId(),
                 report.getTitle(),
-                report.getType().name(),
+                report.getReportType().name(),
                 report.getStatus().name(),
                 report.getPeriod(),
                 report.getGeneratedAt(),
-                report.getExportFormat());
+                report.getExportFormat(),
+                kpis);
     }
 
     public static class ReportNotFoundException extends RuntimeException {

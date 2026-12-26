@@ -3,7 +3,8 @@ package com.tijara360.analytics.dto;
 import java.util.List;
 
 /**
- * Response payload of GET /analytics/dashboard: {revenue, orders, topProducts}
+ * Response payload of GET /analytics/dashboard:
+ * {"storeId": ..., "period": "MONTH", "revenue": ..., "orders": ..., "topProducts": [...]}.
  */
 public record DashboardResponse(
         Long storeId,

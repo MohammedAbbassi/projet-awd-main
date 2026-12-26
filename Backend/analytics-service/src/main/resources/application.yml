@@ -23,6 +23,7 @@ spring:
     listener:
       simple:
         auto-startup: ${RABBITMQ_ENABLED:false}
+        default-requeue-rejected: false
         missing-queues-fatal: false
 
 server:
@@ -38,8 +39,9 @@ eureka:
     healthcheck:
       enabled: true
   instance:
-    prefer-ip-address: true
-    ip-address: 127.0.0.1
+    prefer-ip-address: ${EUREKA_PREFER_IP:true}
+    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
     instance-id: ${spring.application.name}:${server.port}
     lease-renewal-interval-in-seconds: 30
     lease-expiration-in-seconds: 90
@@ -68,3 +70,10 @@ springdoc:
 # --- Security (shared HMAC-SHA256 JWT secret with identity-service) ---
 jwt:
   secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+
+# --- Inter-service client (OpenFeign via Eureka) and gateway URL ---
+analytics:
+  clients:
+    startup-service: ${STARTUP_SERVICE_NAME:startup-builder-service}
+  openapi:
+    server-url: ${GATEWAY_URL:http://localhost:8085}

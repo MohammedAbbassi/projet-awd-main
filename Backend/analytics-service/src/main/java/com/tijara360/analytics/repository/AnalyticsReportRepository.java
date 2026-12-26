@@ -1,6 +1,6 @@
 package com.tijara360.analytics.repository;
 
-import com.tijara360.analytics.domain.AnalyticsReport;
+import com.tijara360.analytics.entity.AnalyticsReport;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
