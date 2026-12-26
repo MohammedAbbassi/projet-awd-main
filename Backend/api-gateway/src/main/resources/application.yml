@@ -216,7 +216,7 @@ spring:
         - id: ANALYTICS-SERVICE
           uri: lb://analytics-service
           predicates:
-            - Path=/analytics/**, /reports/**
+            - Path=/analytics/**, /reports/**, /dashboards/**, /metrics/**
           filters:
             - name: CircuitBreaker
               args:
@@ -262,6 +262,12 @@ spring:
               args:
                 name: aiAssistantCB
                 fallbackUri: forward:/fallback/ai-assistant
+
+# Edge JWT validation (SOP-105) - shared HMAC secret with identity-service
+gateway:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
 
 eureka:
   client:
