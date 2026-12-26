@@ -13,9 +13,6 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-tijara360}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-tijara360}
       TZ: UTC
-    ports:
-      - "5672:5672"
-      - "15672:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -37,8 +34,6 @@ services:
       MYSQL_USER: analytics_app
       MYSQL_PASSWORD: ${ANALYTICS_DB_PASSWORD:?Set ANALYTICS_DB_PASSWORD in .env}
       TZ: UTC
-    ports:
-      - "3307:3306"
     volumes:
       - analytics-db-data:/var/lib/mysql
     healthcheck:
@@ -60,8 +55,6 @@ services:
       MYSQL_USER: startup_app
       MYSQL_PASSWORD: ${STARTUP_DB_PASSWORD:?Set STARTUP_DB_PASSWORD in .env}
       TZ: UTC
-    ports:
-      - "3308:3306"
     volumes:
       - startup-db-data:/var/lib/mysql
     healthcheck:
@@ -80,8 +73,6 @@ services:
     image: tijara360/discovery-server:1.0.0
     container_name: tijara360-eureka-server
     restart: unless-stopped
-    ports:
-      - "8761:8761"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8761/actuator/health"]
       interval: 15s
@@ -116,8 +107,6 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env to match the Identity Service}
       STARTUP_SERVICE_NAME: startup-service
       GATEWAY_URL: http://localhost:8080
-    ports:
-      - "8087:8087"
     depends_on:
       analytics-db:
         condition: service_healthy
@@ -181,8 +170,6 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-tijara360}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-tijara360}
-    ports:
-      - "8082:8082"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8082/actuator/health"]
       interval: 15s
