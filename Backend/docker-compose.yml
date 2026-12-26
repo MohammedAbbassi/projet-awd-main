@@ -1,38 +1,47 @@
-version: '3.8'
+# Tijara360 - stack microservices complete (8 services metier + Eureka + Gateway + Frontend)
+# Les bases de donnees sont configurees separement (images officielles, aucun Dockerfile de BDD).
+# Chaque service possede son propre schema logique et communique via Eureka (synchrone)
+# et RabbitMQ (asynchrone, enveloppe {eventId, type, occurredAt, payload}).
+
+x-mysql-env: &mysql-env
+  MYSQL_HOST: mysql-db
+  MYSQL_PORT: 3306
+  MYSQL_USER: root
+  MYSQL_PASSWORD: password
+
+x-rabbit-env: &rabbit-env
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USER: tijara
+  RABBITMQ_PASSWORD: tijara360
+
+x-eureka-env: &eureka-env
+  EUREKA_URL: http://discovery-server:5000/eureka/
+  JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
 
 services:
-  # Base de donnees PostgreSQL pour Identity Service
-  postgres-identity:
-    image: postgres:16-alpine
-    container_name: awd-postgres-identity
+  # --- Infrastructure ------------------------------------------------------
+  # Serveur MySQL unique, avec un schema logique par service (cree automatiquement
+  # par le connecteur via createDatabaseIfNotExist=true).
+  mysql-db:
+    image: mysql:8.0
+    container_name: awd-mysql
     environment:
-      POSTGRES_DB: identitydb
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: identity_db
     ports:
-      - "5432:5432"
+      - "3308:3306"
     volumes:
-      - pgdata_identity:/var/lib/postgresql/data
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
     restart: unless-stopped
 
-  # Cache & Sessions Redis (pour la revocation rapide des JWT/Refresh Tokens)
-  redis:
-    image: redis:7-alpine
-    container_name: awd-redis
-    ports:
-      - "6379:6379"
-    restart: unless-stopped
-
-  # Message Broker RabbitMQ avec console d'administration
-  rabbitmq:
-    image: rabbitmq:3-management-alpine
-    container_name: awd-rabbitmq
-    ports:
-      - "5672:5672"     # Protocole AMQP
-      - "15672:15672"   # Console web http://localhost:15672 (guest/guest)
-    restart: unless-stopped
-
-  # --- Analytics stack (Analytics Service + Eureka + Gateway + MySQL) ---
+  # Base dediee au service Analytics (propriete exclusive de ses donnees).
   analytics-db:
     image: mysql:8.0
     container_name: awd-analytics-db
@@ -51,6 +60,32 @@ services:
       start_period: 25s
     restart: unless-stopped
 
+  # Cache & Sessions Redis (revocation rapide des JWT/Refresh Tokens)
+  redis:
+    image: redis:7-alpine
+    container_name: awd-redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+  # Message Broker RabbitMQ avec console d'administration
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: awd-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: tijara
+      RABBITMQ_DEFAULT_PASS: tijara360
+    ports:
+      - "5672:5672"     # Protocole AMQP
+      - "15672:15672"   # Console web http://localhost:15672 (tijara / tijara360)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
   discovery-server:
     build:
       context: ./discovery-server
@@ -66,6 +101,160 @@ services:
       start_period: 40s
     restart: unless-stopped
 
+  # --- Microservices metier (un Dockerfile par service) ---------------------
+  identity-service:
+    build:
+      context: ./identity-service
+    image: tijara360/identity-service:1.0.0
+    container_name: awd-identity-service
+    environment:
+      <<: [*mysql-env, *rabbit-env, *eureka-env]
+      MYSQL_DB: identity_db
+      RABBITMQ_ENABLED: "true"
+    ports:
+      - "8082:8082"
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8082/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+    restart: unless-stopped
+
+  startup-service:
+    build:
+      context: ./startup-service
+    image: tijara360/startup-service:1.0.0
+    container_name: awd-startup-service
+    environment:
+      <<: [*mysql-env, *rabbit-env, *eureka-env]
+      MYSQL_DB: startup_db
+      RABBITMQ_ENABLED: "true"
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8081/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+    restart: unless-stopped
+
+  brand-service:
+    build:
+      context: ./brand-service
+    image: tijara360/brand-service:1.0.0
+    container_name: awd-brand-service
+    environment:
+      <<: [*mysql-env, *eureka-env]
+      MYSQL_DB: brand_db
+    ports:
+      - "8086:8086"
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8086/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+    restart: unless-stopped
+
+  store-service:
+    build:
+      context: ./store-service
+    image: tijara360/store-service:1.0.0
+    container_name: awd-store-service
+    environment:
+      <<: [*mysql-env, *rabbit-env, *eureka-env]
+      MYSQL_DB: store_db
+    ports:
+      - "8083:8083"
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8083/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+    restart: unless-stopped
+
+  order-inventory-service:
+    build:
+      context: ./order-inventory-service
+    image: tijara360/order-inventory-service:1.0.0
+    container_name: awd-order-inventory-service
+    environment:
+      <<: [*mysql-env, *rabbit-env, *eureka-env]
+      MYSQL_DB: order_inventory_db
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_LISTENER_ENABLED: "true"
+    ports:
+      - "8084:8084"
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8084/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+    restart: unless-stopped
+
+  marketing-service:
+    build:
+      context: ./marketing-service
+    image: tijara360/marketing-service:1.0.0
+    container_name: awd-marketing-service
+    environment:
+      <<: [*mysql-env, *rabbit-env, *eureka-env]
+      MYSQL_DB: marketing_db
+      RABBITMQ_ENABLED: "true"
+    ports:
+      - "8088:8088"
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8088/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+    restart: unless-stopped
+
   analytics-service:
     build:
       context: ./analytics-service
@@ -77,15 +266,10 @@ services:
       MYSQL_DB: analytics_db
       MYSQL_USER: root
       MYSQL_PASSWORD: password
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: guest
-      RABBITMQ_PASSWORD: guest
+      <<: [*rabbit-env, *eureka-env]
       RABBITMQ_ENABLED: "true"
-      EUREKA_URL: http://discovery-server:5000/eureka/
       EUREKA_PREFER_IP: "false"
       EUREKA_INSTANCE_HOSTNAME: analytics-service
-      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
       STARTUP_SERVICE_NAME: startup-builder-service
       GATEWAY_URL: http://localhost:8085
     ports:
@@ -93,10 +277,10 @@ services:
     depends_on:
       analytics-db:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
       discovery-server:
         condition: service_healthy
-      rabbitmq:
-        condition: service_started
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8089/actuator/health"]
       interval: 15s
@@ -105,6 +289,30 @@ services:
       start_period: 60s
     restart: unless-stopped
 
+  ai-assistant-service:
+    build:
+      context: ./ai-assistant-service
+    image: tijara360/ai-assistant-service:1.0.0
+    container_name: awd-ai-assistant-service
+    environment:
+      <<: [*mysql-env, *eureka-env]
+      MYSQL_DB: ai_assistant_db
+    ports:
+      - "8087:8087"
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8087/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+    restart: unless-stopped
+
+  # --- API Gateway (point d'entree unique, JWT edge validation, routage Eureka) ---
   api-gateway:
     build:
       context: ./api-gateway
@@ -112,15 +320,37 @@ services:
     container_name: awd-api-gateway
     environment:
       EUREKA_URL: http://discovery-server:5000/eureka/
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
     ports:
       - "8085:8085"
     depends_on:
       discovery-server:
         condition: service_healthy
+      identity-service:
+        condition: service_started
+      startup-service:
+        condition: service_started
+      brand-service:
+        condition: service_started
+      store-service:
+        condition: service_started
+      order-inventory-service:
+        condition: service_started
+      marketing-service:
+        condition: service_started
       analytics-service:
-        condition: service_healthy
+        condition: service_started
+      ai-assistant-service:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8085/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
     restart: unless-stopped
 
+  # --- Frontend Next.js ------------------------------------------------------
   frontend:
     build:
       context: ../Frontend
@@ -135,7 +365,7 @@ services:
       - "3000:3000"
     depends_on:
       api-gateway:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/health"]
       interval: 15s
@@ -145,5 +375,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  pgdata_identity:
+  mysql_data:
   analytics_db_data:
