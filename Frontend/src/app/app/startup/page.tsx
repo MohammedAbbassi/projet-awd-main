@@ -150,18 +150,10 @@ export default function StartupBuilderPage() {
   const projects = useSWR<StartupProject[]>("/api/projects", fetcher, {
     revalidateOnFocus: false,
   });
-  const projectList = projects.data ?? [];
+  const projectList = React.useMemo(() => projects.data ?? [], [projects.data]);
 
-  React.useEffect(() => {
-    if (projectList.length === 0) {
-      if (activeProjectId !== null) setActiveProjectId(null);
-      return;
-    }
-    const exists = projectList.some((p) => p.id === activeProjectId);
-    if (!exists) setActiveProjectId(projectList[0].id);
-  }, [projectList, activeProjectId]);
-
-  const activeProject = projectList.find((p) => p.id === activeProjectId) ?? null;
+  // Preserve a valid user selection; default to the first project when needed.
+  const activeProject = projectList.find((p) => p.id === activeProjectId) ?? projectList[0] ?? null;
 
   const ideas = useSWR<BusinessIdea[]>(
     activeProject ? `/api/projects/${activeProject.id}/ideas` : null,
@@ -179,18 +171,10 @@ export default function StartupBuilderPage() {
     { revalidateOnFocus: false },
   );
 
-  const goalList = goals.data ?? [];
+  const goalList = React.useMemo(() => goals.data ?? [], [goals.data]);
 
-  React.useEffect(() => {
-    if (goalList.length === 0) {
-      if (activeGoalId !== null) setActiveGoalId(null);
-      return;
-    }
-    const exists = goalList.some((g) => g.id === activeGoalId);
-    if (!exists) setActiveGoalId(goalList[0].id);
-  }, [goalList, activeGoalId]);
-
-  const activeGoal = goalList.find((g) => g.id === activeGoalId) ?? null;
+  // Preserve a valid user selection; default to the first goal when needed.
+  const activeGoal = goalList.find((g) => g.id === activeGoalId) ?? goalList[0] ?? null;
 
   const tasks = useSWR<ProjectTask[]>(
     activeGoal ? `/api/goals/${activeGoal.id}/tasks` : null,
