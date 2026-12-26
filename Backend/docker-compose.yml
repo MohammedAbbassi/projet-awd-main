@@ -121,6 +121,29 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  frontend:
+    build:
+      context: ../Frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8085
+    image: tijara360/frontend:1.0.0
+    container_name: awd-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8085
+      GATEWAY_URL: http://api-gateway:8085
+    ports:
+      - "3000:3000"
+    depends_on:
+      api-gateway:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+
 volumes:
   pgdata_identity:
   analytics_db_data:

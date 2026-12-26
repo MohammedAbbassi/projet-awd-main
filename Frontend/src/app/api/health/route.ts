@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 
-const GATEWAY = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8085";
+// Server-side probe: inside Docker the gateway is reachable by service name,
+// while the browser keeps using NEXT_PUBLIC_API_URL (http://localhost:8085).
+const GATEWAY =
+  process.env.GATEWAY_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8085";
 
 export const dynamic = "force-dynamic";
 

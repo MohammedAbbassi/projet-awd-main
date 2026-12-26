@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const apiOrigin = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8085";
 
 const nextConfig: NextConfig = {
+  // Self-contained server bundle for the production Docker image.
+  output: "standalone",
   turbopack: {
     // Pin the workspace root: a stray package-lock.json lives above this repo.
     root: __dirname,
