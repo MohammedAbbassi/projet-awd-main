@@ -14,6 +14,7 @@ import {
 import { PageHeader } from "@/components/ui/page-header";
 import { Stat, StatCell, StatGrid } from "@/components/ui/stat";
 import { Panel } from "@/components/app/panel";
+import { AnalyticsManager } from "@/components/app/analytics-manager";
 import { AreaChart, BarList } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
@@ -558,6 +559,8 @@ export default function AnalyticsPage() {
           </Panel>
         </div>
       </div>
+
+      <AnalyticsManager storeId={store?.id ?? null} />
     </div>
   );
 }

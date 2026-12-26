@@ -56,7 +56,7 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/h2-console/**",
                                 "/error").permitAll()
-                        .requestMatchers("/analytics/**", "/reports/**")
+                        .requestMatchers("/analytics/**", "/reports/**", "/dashboards/**", "/metrics/**")
                         .hasAnyRole("USER", "SELLER", "ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(handling -> handling

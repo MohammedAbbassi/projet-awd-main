@@ -18,11 +18,25 @@ synchronous OpenFeign call to the Startup Builder Service.
 |---|---|---|---|
 | GET | `/analytics/dashboard` | `?storeId=&period=` | `200 {storeId, period, revenue, orders, topProducts[]}` |
 | GET | `/analytics/sales` | `?from=&to=&groupBy=` | `200 [{period, orders, revenue}]` |
-| POST | `/reports` | `{"type","period"}` | `202 {reportId, status:"PROCESSING"}` |
+| POST | `/reports` | `{"type","period","exportFormat?","title?"}` | `202 {reportId, status:"PROCESSING"}` |
+| GET | `/reports` | `?status=&type=` | `200 [{reportId, title, type, status, period, generatedAt, exportFormat}]` |
 | GET | `/reports/{id}` | path variable | `200 {reportId, title, type, status, period, generatedAt, exportFormat, kpis[]}` |
+| PUT | `/reports/{id}` | `{"title?","type?","period?","exportFormat?","status?"}` | `200 ReportDetailResponse` |
+| DELETE | `/reports/{id}` | path variable | `204` |
+| GET | `/dashboards` | — | `200 [{id, name, storeId, createdAt, reportCount}]` |
+| GET | `/dashboards/{id}` | path variable | `200 DashboardEntityResponse` |
+| POST | `/dashboards` | `{"name","storeId?"}` | `201 DashboardEntityResponse` |
+| PUT | `/dashboards/{id}` | `{"name","storeId?"}` | `200 DashboardEntityResponse` |
+| DELETE | `/dashboards/{id}` | path variable | `204` |
+| GET | `/metrics` | `?storeId=&reportId=` | `200 [{id, name, value, unit, calculatedAt, storeId, reportId}]` |
+| GET | `/metrics/{id}` | path variable | `200 MetricResponse` |
+| POST | `/metrics` | `{"name","value","unit","storeId?","reportId?"}` | `201 MetricResponse` |
+| PUT | `/metrics/{id}` | `{"name","value","unit","storeId?","reportId?"}` | `200 MetricResponse` |
+| DELETE | `/metrics/{id}` | path variable | `204` |
 
 `period` (`TODAY|WEEK|MONTH|QUARTER|YEAR` for dashboard, `DAILY|WEEKLY|MONTHLY|QUARTERLY|YEARLY` for reports),
-`groupBy` (`DAY|WEEK|MONTH`), `type` (`SUMMARY|SALES|KPI|INVENTORY|AUDIENCE`).
+`groupBy` (`DAY|WEEK|MONTH`), `type` (`SUMMARY|SALES|KPI|INVENTORY|AUDIENCE`),
+`status` (`PROCESSING|COMPLETED|FAILED`). Unknown ids return RFC 9457 `404`.
 
 All business endpoints require `ROLE_USER`, `ROLE_SELLER` or `ROLE_ADMIN` in a
 signed `Authorization: Bearer <jwt>` header issued by `identity-service`; errors
@@ -37,8 +51,8 @@ Queues are bound to the `tijara360.events` exchange, plus the peer exchanges
 |---|---|---|---|
 | `OrderCreated` | `analytics.order.created.queue` | `#.order.created` | `order-inventory-service` (`tijara360.events` / `order.created`) |
 | `PostPublished` | `analytics.post.published.queue` | `#.post.published` | `marketing-service` (`tijara.events` / `marketing.post.published`) |
-| `ProjectCreated` | `analytics.project.created.queue` | `#.project.created` | `startup-service` (once it publishes `startup.domain.events`) |
-| `UserRegistered` | `analytics.user.registered.queue` | `#.user.registered` | `identity-service` (once it publishes the event) |
+| `ProjectCreated` | `analytics.project.created.queue` | `#.project.created` | `startup-service` (`tijara360.events` / `project.created`) |
+| `UserRegistered` | `analytics.user.registered.queue` | `#.user.registered` | `identity-service` (`tijara360.events` / `user.registered`) |
 
 Listeners accept the common envelope `{eventId, type, occurredAt, payload}` as
 well as flat payloads and snake_case/camelCase fields.

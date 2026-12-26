@@ -13,11 +13,13 @@ import type {
   Campaign,
   CampaignPerformance,
   Category,
+  DashboardConfig,
   DashboardKpis,
   Delivery,
   InventoryItem,
   MarketingContent,
   MarketingOverview,
+  Metric,
   Order,
   PaletteSuggestion,
   PerformanceMetric,
@@ -518,7 +520,30 @@ let recommendations: AiRecommendation[] = [
   { id: 2, projectId: 1, category: "STOCK", title: "Réapprovisionner l'huile d'olive et les carafes", recommendationText: "Deux références passent sous votre seuil minimum cette semaine. Planifiez une commande fournisseur pour éviter la rupture.", impactScore: 8, actionableLink: "/app/inventory", applied: false, createdAt: daysAgoIso(1) },
 ];
 
-let reports: Record<number, ReportDetail> = {};
+let reports: Record<number, ReportDetail> = {
+  1: {
+    reportId: 1,
+    title: "Rapport SALES (MONTHLY)",
+    type: "SALES",
+    status: "COMPLETED",
+    period: "MONTHLY",
+    generatedAt: daysAgoIso(2),
+    exportFormat: "PDF",
+    kpis: [
+      { id: 1, name: "TOTAL_REVENUE", value: 128400, unit: "TND", calculatedAt: daysAgoIso(2) },
+      { id: 2, name: "TOTAL_ORDERS", value: 312, unit: "orders", calculatedAt: daysAgoIso(2) },
+    ],
+  },
+};
+
+let dashboards: DashboardConfig[] = [
+  { id: 1, name: "Boutique Kairouan", storeId: 1, createdAt: daysAgoIso(4), reportCount: 1 },
+];
+
+let metrics: Metric[] = [
+  { id: 1, name: "TOTAL_REVENUE", value: 128400, unit: "TND", calculatedAt: daysAgoIso(1), storeId: 1, reportId: null },
+  { id: 2, name: "TOTAL_ORDERS", value: 312, unit: "orders", calculatedAt: daysAgoIso(1), storeId: 1, reportId: null },
+];
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -676,27 +701,152 @@ export async function handleDemoRequest<T>(
     ];
     return points as T;
   }
-  if (p === "/reports" && m === "POST") {
-    const id = uid();
-    reports[id] = {
-      reportId: id,
-      title: `Rapport ${String(data.type ?? "SUMMARY")}`,
-      type: String(data.type ?? "SUMMARY"),
-      status: "READY",
-      period: String(data.period ?? "MONTH"),
-      generatedAt: nowIso(),
-      exportFormat: String(data.exportFormat ?? "PDF"),
-      kpis: [
-        { id: 1, name: "TOTAL_REVENUE", value: 128400, unit: "TND", calculatedAt: nowIso() },
-        { id: 2, name: "TOTAL_ORDERS", value: 312, unit: "orders", calculatedAt: nowIso() },
-        { id: 3, name: "TOTAL_USERS", value: 48, unit: "users", calculatedAt: nowIso() },
-        { id: 4, name: "TOTAL_PROJECTS", value: 12, unit: "projects", calculatedAt: nowIso() },
-      ],
-    };
-    return { reportId: id, status: "ACCEPTED" } as ReportAccepted as T;
+  if (p === "/reports") {
+    if (m === "POST") {
+      const id = uid();
+      reports[id] = {
+        reportId: id,
+        title: `Rapport ${String(data.type ?? "SUMMARY")} (${String(data.period ?? "MONTHLY")})`,
+        type: String(data.type ?? "SUMMARY"),
+        status: "COMPLETED",
+        period: String(data.period ?? "MONTHLY"),
+        generatedAt: nowIso(),
+        exportFormat: String(data.exportFormat ?? "PDF"),
+        kpis: [
+          { id: 1, name: "TOTAL_REVENUE", value: 128400, unit: "TND", calculatedAt: nowIso() },
+          { id: 2, name: "TOTAL_ORDERS", value: 312, unit: "orders", calculatedAt: nowIso() },
+          { id: 3, name: "TOTAL_USERS", value: 48, unit: "users", calculatedAt: nowIso() },
+          { id: 4, name: "TOTAL_PROJECTS", value: 12, unit: "projects", calculatedAt: nowIso() },
+        ],
+      };
+      return { reportId: id, status: "PROCESSING" } as ReportAccepted as T;
+    }
+    const status = url.searchParams.get("status");
+    const type = url.searchParams.get("type");
+    return Object.values(reports)
+      .filter((item) => !status || item.status === status)
+      .filter((item) => !type || item.type === type)
+      .sort((a, b) => b.reportId - a.reportId) as T;
   }
   let match = p.match(/^\/reports\/(\d+)$/);
-  if (match) return reports[Number(match[1])] as T;
+  if (match) {
+    const id = Number(match[1]);
+    if (m === "DELETE") {
+      delete reports[id];
+      return undefined as T;
+    }
+    if (m === "PUT") {
+      reports[id] = {
+        ...reports[id],
+        ...(data as Partial<ReportDetail>),
+        reportId: id,
+      } as ReportDetail;
+      return reports[id] as T;
+    }
+    return reports[id] as T;
+  }
+
+  // Dashboards CRUD
+  if (p === "/dashboards") {
+    if (m === "POST") {
+      const created: DashboardConfig = {
+        id: uid(),
+        name: String(data.name ?? "Tableau de bord"),
+        storeId:
+          data.storeId !== undefined && data.storeId !== null && data.storeId !== ""
+            ? Number(data.storeId)
+            : null,
+        createdAt: nowIso(),
+        reportCount: 0,
+      };
+      dashboards = [created, ...dashboards];
+      return created as T;
+    }
+    return dashboards as T;
+  }
+  match = p.match(/^\/dashboards\/(\d+)$/);
+  if (match) {
+    const id = Number(match[1]);
+    if (m === "DELETE") {
+      dashboards = dashboards.filter((item) => item.id !== id);
+      return undefined as T;
+    }
+    if (m === "PUT") {
+      dashboards = dashboards.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              name: String(data.name ?? item.name),
+              storeId:
+                data.storeId !== undefined && data.storeId !== null && data.storeId !== ""
+                  ? Number(data.storeId)
+                  : null,
+            }
+          : item,
+      );
+      return dashboards.find((item) => item.id === id) as T;
+    }
+    return dashboards.find((item) => item.id === id) as T;
+  }
+
+  // Metrics CRUD
+  if (p === "/metrics") {
+    if (m === "POST") {
+      const created: Metric = {
+        id: uid(),
+        name: String(data.name ?? "KPI"),
+        value: Number(data.value ?? 0),
+        unit: String(data.unit ?? ""),
+        calculatedAt: nowIso(),
+        storeId:
+          data.storeId !== undefined && data.storeId !== null && data.storeId !== ""
+            ? Number(data.storeId)
+            : null,
+        reportId:
+          data.reportId !== undefined && data.reportId !== null && data.reportId !== ""
+            ? Number(data.reportId)
+            : null,
+      };
+      metrics = [...metrics, created];
+      return created as T;
+    }
+    const storeId = url.searchParams.get("storeId");
+    const reportId = url.searchParams.get("reportId");
+    return metrics
+      .filter((item) => !reportId || item.reportId === Number(reportId))
+      .filter((item) => !storeId || item.storeId === Number(storeId)) as T;
+  }
+  match = p.match(/^\/metrics\/(\d+)$/);
+  if (match) {
+    const id = Number(match[1]);
+    if (m === "DELETE") {
+      metrics = metrics.filter((item) => item.id !== id);
+      return undefined as T;
+    }
+    if (m === "PUT") {
+      metrics = metrics.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              name: String(data.name ?? item.name),
+              value: Number(data.value ?? item.value),
+              unit: String(data.unit ?? item.unit),
+              storeId:
+                data.storeId !== undefined && data.storeId !== null && data.storeId !== ""
+                  ? Number(data.storeId)
+                  : null,
+              reportId:
+                data.reportId !== undefined && data.reportId !== null && data.reportId !== ""
+                  ? Number(data.reportId)
+                  : null,
+              calculatedAt: nowIso(),
+            }
+          : item,
+      );
+      return metrics.find((item) => item.id === id) as T;
+    }
+    return metrics.find((item) => item.id === id) as T;
+  }
 
   // Stores, Products, Categories
   if (p === "/stores") {

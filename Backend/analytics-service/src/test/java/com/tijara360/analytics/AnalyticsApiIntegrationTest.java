@@ -3,6 +3,9 @@ package com.tijara360.analytics;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tijara360.analytics.client.StartupClient;
+import com.tijara360.analytics.entity.AnalyticsReport;
+import com.tijara360.analytics.entity.Dashboard;
+import com.tijara360.analytics.entity.KPI;
 import com.tijara360.analytics.listener.BusinessEventListeners;
 import com.tijara360.analytics.listener.ProjectCreatedListener;
 import com.tijara360.analytics.repository.AnalyticsDataRepository;
@@ -37,8 +40,10 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -269,6 +274,139 @@ class AnalyticsApiIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.detail").value("Report 999999 not found"));
+    }
+
+    // --- CRUD: reports, dashboards, metrics ----------------------------------
+
+    @Test
+    void reportCrudListUpdateDelete() throws Exception {
+        AnalyticsReport saved = reportRepository.save(
+                new AnalyticsReport("Initial report", AnalyticsReport.ReportType.SUMMARY, "MONTHLY"));
+        long reportId = saved.getId();
+
+        mockMvc.perform(get("/reports")
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].reportId").value(reportId))
+                .andExpect(jsonPath("$[0].title").value("Initial report"));
+
+        mockMvc.perform(put("/reports/" + reportId)
+                        .header("Authorization", "Bearer " + token("ROLE_USER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Updated report\",\"type\":\"SALES\",\"period\":\"WEEKLY\",\"exportFormat\":\"PDF\",\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Updated report"))
+                .andExpect(jsonPath("$.type").value("SALES"))
+                .andExpect(jsonPath("$.period").value("WEEKLY"))
+                .andExpect(jsonPath("$.exportFormat").value("PDF"))
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        mockMvc.perform(get("/reports")
+                        .param("status", "COMPLETED")
+                        .param("type", "SALES")
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].reportId").value(reportId));
+
+        mockMvc.perform(delete("/reports/" + reportId)
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/reports/" + reportId)
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void dashboardCrudLifecycle() throws Exception {
+        MvcResult created = mockMvc.perform(post("/dashboards")
+                        .header("Authorization", "Bearer " + token("ROLE_SELLER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Boutique Kairouan\",\"storeId\":7}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Boutique Kairouan"))
+                .andExpect(jsonPath("$.storeId").value(7))
+                .andExpect(jsonPath("$.reportCount").value(0))
+                .andReturn();
+        long dashboardId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(get("/dashboards")
+                        .param("storeId", "7")
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(dashboardId));
+
+        mockMvc.perform(put("/dashboards/" + dashboardId)
+                        .header("Authorization", "Bearer " + token("ROLE_USER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Boutique Tunis\",\"storeId\":8}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Boutique Tunis"))
+                .andExpect(jsonPath("$.storeId").value(8));
+
+        mockMvc.perform(delete("/dashboards/" + dashboardId)
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/dashboards/" + dashboardId)
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void metricCrudLifecycle() throws Exception {
+        Dashboard dashboard = dashboardRepository.save(new Dashboard("Main", 1L));
+        AnalyticsReport report = new AnalyticsReport("Report", AnalyticsReport.ReportType.KPI, "MONTHLY");
+        report.setDashboard(dashboard);
+        report = reportRepository.save(report);
+
+        MvcResult created = mockMvc.perform(post("/metrics")
+                        .header("Authorization", "Bearer " + token("ROLE_USER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"TOTAL_REVENUE\",\"value\":128400.0,\"unit\":\"TND\",\"storeId\":1,\"reportId\":" + report.getId() + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("TOTAL_REVENUE"))
+                .andExpect(jsonPath("$.value").value(128400.0))
+                .andExpect(jsonPath("$.reportId").value(report.getId()))
+                .andReturn();
+        long metricId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(get("/metrics")
+                        .param("reportId", String.valueOf(report.getId()))
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(metricId));
+
+        mockMvc.perform(put("/metrics/" + metricId)
+                        .header("Authorization", "Bearer " + token("ROLE_USER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"TOTAL_ORDERS\",\"value\":312.0,\"unit\":\"orders\",\"storeId\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("TOTAL_ORDERS"))
+                .andExpect(jsonPath("$.value").value(312.0))
+                .andExpect(jsonPath("$.reportId").doesNotExist());
+
+        mockMvc.perform(delete("/metrics/" + metricId)
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/metrics/" + metricId)
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void crudEndpointsRequireAuthentication() throws Exception {
+        mockMvc.perform(get("/reports")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/dashboards")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/metrics")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/dashboards")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"No auth\"}"))
+                .andExpect(status().isUnauthorized());
     }
 
     // --- RabbitMQ listeners (SOP-104) ---------------------------------------

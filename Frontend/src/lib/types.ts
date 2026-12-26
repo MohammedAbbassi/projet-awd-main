@@ -11,6 +11,7 @@ export interface Session {
 export interface AuthResponse {
   tokenType: string;
   accessToken: string;
+  refreshToken?: string;
   expiresInMs: number;
   email: string;
   roles: string[];
@@ -324,6 +325,24 @@ export interface ReportDetail {
   generatedAt: string;
   exportFormat: string;
   kpis?: ReportKpi[];
+}
+
+export interface DashboardConfig {
+  id: number;
+  name: string;
+  storeId: number | null;
+  createdAt: string;
+  reportCount: number;
+}
+
+export interface Metric {
+  id: number;
+  name: string;
+  value: number;
+  unit: string;
+  calculatedAt: string;
+  storeId: number | null;
+  reportId: number | null;
 }
 
 /* ---------------------------------------------------------------------- ai */
