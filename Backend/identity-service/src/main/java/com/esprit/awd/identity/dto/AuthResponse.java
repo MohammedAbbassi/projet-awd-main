@@ -6,6 +6,7 @@ public class AuthResponse {
 
     private String tokenType = "Bearer";
     private String accessToken;
+    private String refreshToken;
     private long expiresInMs;
     private String email;
     private List<String> roles;
@@ -27,9 +28,16 @@ public class AuthResponse {
         this.message = message;
     }
 
+    public AuthResponse(String accessToken, String refreshToken, long expiresInMs, String email, List<String> roles, String instance, String message) {
+        this(accessToken, expiresInMs, email, roles, instance, message);
+        this.refreshToken = refreshToken;
+    }
+
     public String getTokenType() { return tokenType; }
     public String getAccessToken() { return accessToken; }
     public void setAccessToken(String accessToken) { this.accessToken = accessToken; }
+    public String getRefreshToken() { return refreshToken; }
+    public void setRefreshToken(String refreshToken) { this.refreshToken = refreshToken; }
     public long getExpiresInMs() { return expiresInMs; }
     public void setExpiresInMs(long expiresInMs) { this.expiresInMs = expiresInMs; }
     public String getEmail() { return email; }

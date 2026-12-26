@@ -9,6 +9,7 @@ public class UserProfile {
     private String lastName;
     private String phone;
     private String bio;
+    private String country;
 
     public UserProfile() {}
 
@@ -18,6 +19,9 @@ public class UserProfile {
         this.phone = phone;
         this.bio = bio;
     }
+
+    public String getCountry() { return country; }
+    public void setCountry(String country) { this.country = country; }
 
     public String getFirstName() { return firstName; }
     public void setFirstName(String firstName) { this.firstName = firstName; }

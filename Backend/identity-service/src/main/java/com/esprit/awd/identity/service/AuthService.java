@@ -3,6 +3,7 @@ package com.esprit.awd.identity.service;
 import com.esprit.awd.identity.dto.AuthResponse;
 import com.esprit.awd.identity.dto.LoginRequest;
 import com.esprit.awd.identity.dto.RegisterRequest;
+import com.esprit.awd.identity.event.UserEventPublisher;
 import com.esprit.awd.identity.model.Role;
 import com.esprit.awd.identity.model.RoleName;
 import com.esprit.awd.identity.model.User;
@@ -27,18 +28,21 @@ public class AuthService {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final UserEventPublisher userEventPublisher;
     private final String instanceId;
 
     public AuthService(UserRepository userRepository,
                        RoleRepository roleRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
+                       UserEventPublisher userEventPublisher,
                        @Value("${spring.application.name:identity-service}") String appName,
                        @Value("${server.port:8082}") String serverPort) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.userEventPublisher = userEventPublisher;
         this.instanceId = appName + ":" + serverPort;
     }
 
@@ -62,12 +66,15 @@ public class AuthService {
         user.setProfile(new UserProfile(request.getFirstName(), request.getLastName(), request.getPhone(), ""));
 
         userRepository.save(user);
+        userEventPublisher.publishUserRegistered(user.getId(), user.getEmail(), resolvedRole.name());
 
         List<String> roleNames = List.of(resolvedRole.name());
         String token = jwtService.generateToken(user.getEmail(), roleNames);
+        String refreshToken = jwtService.generateRefreshToken(user.getEmail());
 
         return new AuthResponse(
                 token,
+                refreshToken,
                 jwtService.getExpirationMs(),
                 user.getEmail(),
                 roleNames,
@@ -93,14 +100,53 @@ public class AuthService {
                 .collect(Collectors.toList());
 
         String token = jwtService.generateToken(user.getEmail(), roleNames);
+        String refreshToken = jwtService.generateRefreshToken(user.getEmail());
 
         return new AuthResponse(
                 token,
+                refreshToken,
                 jwtService.getExpirationMs(),
                 user.getEmail(),
                 roleNames,
                 instanceId,
                 "Login 200 OK via " + instanceId + ". Copiez accessToken dans Swagger -> Authorize (Bearer) pour tester /api/v1/users/me ou /api/v1/users."
+        );
+    }
+
+    /**
+     * Exchanges a valid refresh token for a fresh access/refresh token pair.
+     * Tokens carrying a {@code type=refresh} claim are rejected on protected routes.
+     */
+    public AuthResponse refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank() || !jwtService.isRefreshToken(refreshToken)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token invalide");
+        }
+        String email;
+        try {
+            email = jwtService.extractEmail(refreshToken);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token invalide ou expire");
+        }
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token invalide"));
+        if (!user.isEnabled()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Compte suspendu");
+        }
+
+        List<String> roleNames = user.getRoles().stream()
+                .map(r -> r.getName().name())
+                .collect(Collectors.toList());
+        String token = jwtService.generateToken(user.getEmail(), roleNames);
+        String newRefreshToken = jwtService.generateRefreshToken(user.getEmail());
+
+        return new AuthResponse(
+                token,
+                newRefreshToken,
+                jwtService.getExpirationMs(),
+                user.getEmail(),
+                roleNames,
+                instanceId,
+                "Token rafraichi via " + instanceId
         );
     }
 }

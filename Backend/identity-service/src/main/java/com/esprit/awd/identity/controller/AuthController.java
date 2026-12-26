@@ -2,6 +2,7 @@ package com.esprit.awd.identity.controller;
 
 import com.esprit.awd.identity.dto.AuthResponse;
 import com.esprit.awd.identity.dto.LoginRequest;
+import com.esprit.awd.identity.dto.RefreshRequest;
 import com.esprit.awd.identity.dto.RegisterRequest;
 import com.esprit.awd.identity.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -52,5 +53,15 @@ public class AuthController {
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         AuthResponse response = authService.login(request);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/refresh")
+    @Operation(summary = "Rafraichir le token JWT", description = "Echange un refreshToken valide contre une nouvelle paire accessToken/refreshToken")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Tokens regeneres"),
+            @ApiResponse(responseCode = "401", description = "Refresh token invalide ou expire")
+    })
+    public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshRequest request) {
+        return ResponseEntity.ok(authService.refresh(request.getRefreshToken()));
     }
 }

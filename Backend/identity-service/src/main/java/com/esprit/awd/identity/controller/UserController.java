@@ -1,5 +1,6 @@
 package com.esprit.awd.identity.controller;
 
+import com.esprit.awd.identity.dto.UpdateProfileRequest;
 import com.esprit.awd.identity.dto.UserDto;
 import com.esprit.awd.identity.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,6 +34,19 @@ public class UserController {
     public ResponseEntity<UserDto> getCurrentUser(Authentication authentication) {
         String email = authentication.getName();
         return ResponseEntity.ok(userService.getUserByEmail(email));
+    }
+
+    @PatchMapping("/me")
+    @Operation(summary = "Mettre a jour le profil connecte", description = "Mise a jour partielle : fullName, firstName, lastName, phone, bio, country")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Profil mis a jour"),
+            @ApiResponse(responseCode = "400", description = "Donnees invalides"),
+            @ApiResponse(responseCode = "401", description = "Non authentifie")
+    })
+    public ResponseEntity<UserDto> updateCurrentUser(Authentication authentication,
+                                                     @RequestBody UpdateProfileRequest request) {
+        String email = authentication.getName();
+        return ResponseEntity.ok(userService.updateMyProfile(email, request));
     }
 
     @GetMapping("/{id}")

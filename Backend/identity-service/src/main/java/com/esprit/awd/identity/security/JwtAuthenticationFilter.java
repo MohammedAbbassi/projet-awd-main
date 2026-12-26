@@ -39,6 +39,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         jwt = authHeader.substring(7);
         try {
+            if (jwtService.isRefreshToken(jwt)) {
+                // Un refresh token ne doit jamais ouvrir une route protegee.
+                filterChain.doFilter(request, response);
+                return;
+            }
             userEmail = jwtService.extractEmail(jwt);
             if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 List<String> roles = jwtService.extractRoles(jwt);

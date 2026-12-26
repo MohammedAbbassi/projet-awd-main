@@ -61,6 +61,12 @@
             <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
         </dependency>
 
+        <!-- RabbitMQ: publishes UserRegistered events for Analytics -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
+
         <!-- OpenAPI 3.0 / Swagger UI (Atelier 6 Partie 4) -->
         <dependency>
             <groupId>org.springdoc</groupId>

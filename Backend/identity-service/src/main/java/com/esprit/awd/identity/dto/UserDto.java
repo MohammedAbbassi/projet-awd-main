@@ -13,6 +13,7 @@ public class UserDto {
     private String lastName;
     private String phone;
     private String bio;
+    private String country;
     private List<String> roles;
 
     public UserDto() {}
@@ -33,6 +34,8 @@ public class UserDto {
     public void setPhone(String phone) { this.phone = phone; }
     public String getBio() { return bio; }
     public void setBio(String bio) { this.bio = bio; }
+    public String getCountry() { return country; }
+    public void setCountry(String country) { this.country = country; }
     public List<String> getRoles() { return roles; }
     public void setRoles(List<String> roles) { this.roles = roles; }
 }
