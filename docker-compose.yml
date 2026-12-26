@@ -111,7 +111,8 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-tijara360}
       RABBITMQ_ENABLED: 'true'
       EUREKA_URL: http://eureka-server:8761/eureka/
-      EUREKA_INSTANCE_HOST: analytics-service
+      EUREKA_PREFER_IP: "false"
+      EUREKA_INSTANCE_HOSTNAME: analytics-service
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env to match the Identity Service}
       STARTUP_SERVICE_NAME: startup-service
       GATEWAY_URL: http://localhost:8080
