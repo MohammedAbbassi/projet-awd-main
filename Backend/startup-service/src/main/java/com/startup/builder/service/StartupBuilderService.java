@@ -2,6 +2,7 @@ package com.startup.builder.service;
 
 import com.startup.builder.dto.*;
 import com.startup.builder.entity.*;
+import com.startup.builder.event.ProjectEventPublisher;
 import com.startup.builder.exception.ResourceNotFoundException;
 import com.startup.builder.mapper.StartupBuilderMapper;
 import com.startup.builder.repository.*;
@@ -30,17 +31,20 @@ public class StartupBuilderService {
     private final BusinessPlanRepository plans;
     private final ProjectGoalRepository goals;
     private final ProjectTaskRepository tasks;
+    private final ProjectEventPublisher projectEventPublisher;
 
     public StartupBuilderService(StartupProjectRepository projects,
                                   BusinessIdeaRepository ideas,
                                   BusinessPlanRepository plans,
                                   ProjectGoalRepository goals,
-                                  ProjectTaskRepository tasks) {
+                                  ProjectTaskRepository tasks,
+                                  ProjectEventPublisher projectEventPublisher) {
         this.projects = projects;
         this.ideas = ideas;
         this.plans = plans;
         this.goals = goals;
         this.tasks = tasks;
+        this.projectEventPublisher = projectEventPublisher;
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -90,7 +94,10 @@ public class StartupBuilderService {
         p.setCategory(request.category());
         p.setStatus(request.status() == null || request.status().isBlank() ? "PLANNING" : request.status());
         p.setCreatedAt(request.createdAt() == null ? LocalDateTime.now() : request.createdAt());
-        return StartupBuilderMapper.toResponse(projects.save(p));
+        ProjectResponse created = StartupBuilderMapper.toResponse(projects.save(p));
+        projectEventPublisher.publishProjectCreated(
+                created.id(), created.ownerId(), created.category(), created.name());
+        return created;
     }
 
     @Transactional
