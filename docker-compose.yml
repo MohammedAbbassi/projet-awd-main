@@ -2,10 +2,7 @@ name: tijara360
 
 # Tijara360 Analytics stack (SOP-107).
 # Databases use the official stock mysql:8.0 image (no custom DB image).
-# The teammate Startup Builder service is declared under the "startup" profile
-# so the Analytics-only stack can still run independently:
-#   docker compose up -d --build
-#   docker compose --profile startup up -d --build
+# Analytics and Startup Builder start together by default.
 services:
 
   rabbitmq:
@@ -37,6 +34,8 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: analytics_db
+      MYSQL_USER: analytics_app
+      MYSQL_PASSWORD: ${ANALYTICS_DB_PASSWORD:?Set ANALYTICS_DB_PASSWORD in .env}
       TZ: UTC
     ports:
       - "3307:3306"
@@ -58,6 +57,8 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: startup_builder_db
+      MYSQL_USER: startup_app
+      MYSQL_PASSWORD: ${STARTUP_DB_PASSWORD:?Set STARTUP_DB_PASSWORD in .env}
       TZ: UTC
     ports:
       - "3308:3306"
@@ -102,8 +103,8 @@ services:
       MYSQL_HOST: analytics-db
       MYSQL_PORT: 3306
       MYSQL_DB: analytics_db
-      MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_USER: analytics_app
+      MYSQL_PASSWORD: ${ANALYTICS_DB_PASSWORD:?Set ANALYTICS_DB_PASSWORD in .env}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-tijara360}
@@ -151,6 +152,8 @@ services:
         condition: service_healthy
       analytics-service:
         condition: service_healthy
+      startup-service:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/actuator/health"]
       interval: 15s
@@ -160,11 +163,8 @@ services:
     networks:
       - tijara360-net
 
-  # Teammate Startup Builder Service (built from its own branch/module).
-  # Enabled with: docker compose --profile startup up -d --build
-  # Override STARTUP_SERVICE_CONTEXT if the module lives at another path.
+  # Startup Builder Service, started with the Analytics stack by default.
   startup-service:
-    profiles: ["startup"]
     build:
       context: ${STARTUP_SERVICE_CONTEXT:-./Backend/startup-service}
     image: ${STARTUP_SERVICE_IMAGE:-tijara360/startup-service:1.0.0}
@@ -174,14 +174,20 @@ services:
       SERVER_PORT: 8082
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
       SPRING_DATASOURCE_URL: jdbc:mysql://startup-db:3306/startup_builder_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      SPRING_DATASOURCE_USERNAME: startup_app
+      SPRING_DATASOURCE_PASSWORD: ${STARTUP_DB_PASSWORD:?Set STARTUP_DB_PASSWORD in .env}
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-tijara360}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-tijara360}
     ports:
       - "8082:8082"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8082/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 45s
     depends_on:
       startup-db:
         condition: service_healthy

@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
 
     private static final List<String> PROTECTED_PREFIXES =
-            List.of("/analytics", "/reports", "/projects", "/milestones", "/api");
+            List.of("/analytics", "/reports", "/dashboards", "/metrics", "/projects", "/milestones", "/api");
 
     private final SecretKey signingKey;
     private final ObjectMapper objectMapper;

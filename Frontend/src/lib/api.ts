@@ -67,11 +67,14 @@ function extractMessage(status: number, payload: unknown): string {
 function isStartupBuilderPath(path: string): boolean {
   return /^\/api\/(projects|ideas|goals|tasks)(\/|$)/.test(path);
 }
+function isAnalyticsServicePath(path: string): boolean {
+  return /^\/(analytics|reports|dashboards|metrics)(\/|$)/.test(path);
+}
+
 function gatewayPath(path: string): string {
-  const normalized = path.startsWith("/") ? path : `/${path}`;
-  return isStartupBuilderPath(normalized)
-    ? normalized.replace(/^\/api\//, "/STARTUP-BUILDER/")
-    : normalized;
+  // Startup Builder is exposed by the integrated Gateway at /api/**.
+  // Analytics uses its native /analytics, /reports, /dashboards and /metrics paths.
+  return path.startsWith("/") ? path : `/${path}`;
 }
 
 /** Single entry point for backend calls. The browser talks only to API Gateway. */
@@ -86,10 +89,15 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
 
   const session = auth ? readSession() : null;
   const startupBuilderRequest = isStartupBuilderPath(path);
-  // Keep demo data for modules whose backends are not yet connected locally.
-  // Never fake Startup Builder CRUD: it must reach the real backend through Gateway.
-  if (session?.accessToken === DEMO_TOKEN && !startupBuilderRequest) {
+  const analyticsServiceRequest = isAnalyticsServicePath(path);
+  // Keep demo data only for modules whose backends are not yet connected locally.
+  // Never fake Startup Builder or Analytics: both must reach their real services through Gateway.
+  if (session?.accessToken === DEMO_TOKEN && !startupBuilderRequest && !analyticsServiceRequest) {
     return handleDemoRequest<T>(path, method, body);
+  }
+  if (session?.accessToken === DEMO_TOKEN && (startupBuilderRequest || analyticsServiceRequest)) {
+    const service = analyticsServiceRequest ? "Analytics" : "Startup Builder";
+    throw new ApiError(`${service} requires a real JWT session issued by the Identity service. The demo account cannot access live backend data.`, 401, path);
   }
   if (session && session.accessToken !== DEMO_TOKEN) {
     finalHeaders.set("Authorization", `Bearer ${session.accessToken}`);

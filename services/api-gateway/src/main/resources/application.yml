@@ -34,7 +34,7 @@ spring:
         - id: ANALYTICS-SERVICE
           uri: lb://analytics-service
           predicates:
-            - Path=/analytics/**, /reports/**
+            - Path=/analytics/**, /reports/**, /dashboards/**, /metrics/**
         # Startup Builder Service route (SOP-103)
         - id: STARTUP-SERVICE
           uri: lb://startup-service

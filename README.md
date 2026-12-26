@@ -77,10 +77,11 @@ projet-awd-main/
 
 Le microservice Startup Builder est intégré dans `Backend/startup-service` et s'enregistre auprès d'Eureka sous le nom logique `startup-service` (port interne `8082`). Le Gateway expose ses endpoints `/api/**` et son OpenAPI via `/startup/v3/api-docs`.
 
-Les deux services conservent leur propre base MySQL : `startup_builder_db` pour Startup Builder et `analytics_db` pour Analytics. Les bases sont portées par des services MySQL distincts dans Docker Compose. Aucun accès SQL inter-service ni aucune table partagée n'est configuré.
+Les deux services conservent leur propre base MySQL et leur propre compte : `startup_builder_db` / `startup_app` pour Startup Builder et `analytics_db` / `analytics_app` pour Analytics. Les bases sont portées par des services MySQL distincts dans Docker Compose. Aucun accès SQL inter-service ni aucune table partagée n'est configuré.
 
-- Démarrer la plateforme Analytics : `docker compose up -d --build`
-- Démarrer aussi Startup Builder : `docker compose --profile startup up -d --build`
+- Démarrer toute la plateforme (Analytics + Startup Builder) : `docker compose up -d --build`
 - Copier `.env.example` vers `.env`, définir un mot de passe MySQL fort et renseigner `JWT_SECRET` avec la même valeur que l'Identity Service.
 
-Le profil `startup` reste optionnel afin de pouvoir lancer la plateforme Analytics indépendamment.
+Les deux services démarrent ensemble ; chaque service conserve sa base et son compte MySQL.
+
+Le compte démo du frontend utilise des données simulées pour les modules non connectés. Startup Builder et Analytics appellent leurs vrais backends et nécessitent une session JWT valide émise par le service Identity. La valeur JWT_SECRET du Gateway et du service Analytics doit correspondre à celle du service Identity.
