@@ -23,7 +23,7 @@ public class OpenApiConfig {
      */
     @Bean
     public OpenAPI analyticsServiceOpenApi(
-            @Value("${analytics.openapi.server-url:http://localhost:8080}") String gatewayUrl) {
+            @Value("${analytics.openapi.server-url:http://localhost:8085}") String gatewayUrl) {
         return new OpenAPI()
                 .servers(List.of(new Server()
                         .url(gatewayUrl)
@@ -33,7 +33,7 @@ public class OpenApiConfig {
                         .description("""
                                 Autonomous bounded context for business analytics, KPI calculations,
                                 metric aggregations and statistical reporting.
-                                Exposed through the Spring Cloud API Gateway (http://localhost:8080/swagger-ui.html).
+                                Exposed through the Spring Cloud API Gateway (http://localhost:8085/swagger-ui.html).
                                 """)
                         .version("1.0.0")
                         .contact(new Contact()

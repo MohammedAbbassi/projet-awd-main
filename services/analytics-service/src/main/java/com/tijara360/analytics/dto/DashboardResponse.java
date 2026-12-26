@@ -4,9 +4,11 @@ import java.util.List;
 
 /**
  * Response payload of GET /analytics/dashboard:
- * {"revenue": ..., "orders": ..., "topProducts": [...]}.
+ * {"storeId": ..., "period": "MONTH", "revenue": ..., "orders": ..., "topProducts": [...]}.
  */
 public record DashboardResponse(
+        Long storeId,
+        String period,
         double revenue,
         long orders,
         List<TopProduct> topProducts) {

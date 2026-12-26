@@ -7,11 +7,12 @@ import java.util.List;
  * Detailed AnalyticsReport payload returned by GET /reports/{id}.
  */
 public record ReportDetailResponse(
-        long id,
+        long reportId,
         String title,
-        String reportType,
+        String type,
         String status,
         String period,
         LocalDateTime generatedAt,
+        String exportFormat,
         List<KpiResponse> kpis) {
 }

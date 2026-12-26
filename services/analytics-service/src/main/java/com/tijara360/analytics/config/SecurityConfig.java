@@ -14,6 +14,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -29,8 +30,8 @@ import java.util.List;
 
 /**
  * Stateless security filter chain (SOP-105).
- * Business endpoints require an authenticated ROLE_USER or ROLE_ADMIN
- * principal; OpenAPI and actuator probes stay reachable for the gateway's
+ * Business endpoints require an authenticated ROLE_USER, ROLE_SELLER or ROLE_ADMIN
+ * principal (unified identity-service roles); OpenAPI and actuator probes stay reachable for the gateway's
  * aggregated Swagger UI and Eureka health checks.
  */
 @Configuration
@@ -44,6 +45,7 @@ public class SecurityConfig {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
+                .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
@@ -52,8 +54,10 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
+                                "/h2-console/**",
                                 "/error").permitAll()
-                        .requestMatchers("/analytics/**", "/reports/**").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers("/analytics/**", "/reports/**", "/dashboards/**", "/metrics/**")
+                        .hasAnyRole("USER", "SELLER", "ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint((request, response, ex) ->

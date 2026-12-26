@@ -13,18 +13,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.List;
 
 /**
- * Populates {@link SecurityContextHolder} from either:
- * <ol>
- *   <li>the {@code Authorization: Bearer <jwt>} header (signature verified locally), or</li>
- *   <li>the {@code X-User-Id} / {@code X-User-Roles} headers propagated by the
- *       API Gateway after it validated the JWT (SOP-105).</li>
- * </ol>
- * Requests carrying neither remain anonymous and are rejected with 401 by the
- * Spring Security entry point.
+ * Populates {@link SecurityContextHolder} from the {@code Authorization: Bearer <jwt>}
+ * header, whose signature is verified locally with the shared identity-service secret
+ * (same pattern as the other backend microservices). Requests without a valid bearer
+ * token remain anonymous and are rejected with 401 by the Spring Security entry point.
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -65,19 +60,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
 
-        String gatewayUserId = request.getHeader("X-User-Id");
-        String gatewayRoles = request.getHeader("X-User-Roles");
-        if (gatewayUserId != null && !gatewayUserId.isBlank()) {
-            List<String> roles = gatewayRoles == null || gatewayRoles.isBlank()
-                    ? List.of("ROLE_USER")
-                    : Arrays.stream(gatewayRoles.split(","))
-                    .map(String::trim)
-                    .filter(role -> !role.isEmpty())
-                    .map(JwtService::normalizeRole)
-                    .distinct()
-                    .toList();
-            return new JwtService.AuthenticatedUser(gatewayUserId.trim(), roles);
-        }
         return null;
     }
 }

@@ -56,7 +56,7 @@ public class AnalyticsController {
 
     @GetMapping("/sales")
     @Operation(summary = "Sales time series",
-            description = "Returns time-series sales data points {timestamp, value} grouped by DAY, WEEK or MONTH.")
+            description = "Returns time-series sales data points {period, orders, revenue} grouped by DAY, WEEK or MONTH.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

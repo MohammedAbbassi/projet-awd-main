@@ -1,6 +1,6 @@
 package com.tijara360.analytics.web;
 
-import com.tijara360.analytics.service.ReportService;
+import com.tijara360.analytics.service.ResourceNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -66,8 +66,8 @@ public class GlobalExceptionHandler {
                 "Malformed request parameters or body", request);
     }
 
-    @ExceptionHandler(ReportService.ReportNotFoundException.class)
-    public ResponseEntity<ProblemDetail> handleNotFound(ReportService.ReportNotFoundException ex,
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNotFound(ResourceNotFoundException ex,
                                                         HttpServletRequest request) {
         return problem(HttpStatus.NOT_FOUND, "Not Found", ex.getMessage(), request);
     }

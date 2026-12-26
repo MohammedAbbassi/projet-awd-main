@@ -9,7 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.WeekFields;
 import java.util.*;
@@ -26,8 +25,6 @@ public class AnalyticsQueryService {
             Set.of("TODAY", "WEEK", "MONTH", "QUARTER", "YEAR");
     private static final Set<String> VALID_GROUP_BY =
             Set.of("DAY", "WEEK", "MONTH");
-    private static final DateTimeFormatter TIMESTAMP_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     private final AnalyticsDataRepository analyticsDataRepository;
 
@@ -37,7 +34,7 @@ public class AnalyticsQueryService {
 
     /**
      * GET /analytics/dashboard?storeId={id}&period={term}
-     * Aggregates raw analytics data into {"revenue", "orders", "topProducts"}.
+     * Aggregates raw analytics data into {storeId, period, revenue, orders, topProducts}.
      */
     @Transactional(readOnly = true)
     public DashboardResponse buildDashboard(Long storeId, String period) {
@@ -77,12 +74,12 @@ public class AnalyticsQueryService {
                         e.getKey(), e.getValue(), revenueByProduct.getOrDefault(e.getKey(), 0.0)))
                 .collect(Collectors.toList());
 
-        return new DashboardResponse(revenue, orders, topProducts);
+        return new DashboardResponse(storeId, effectivePeriod, revenue, orders, topProducts);
     }
 
     /**
      * GET /analytics/sales?from={date}&to={date}&groupBy={unit}
-     * Returns a time-series list of {"timestamp", "value"} sales revenue points.
+     * Returns a continuous time-series list of {period, orders, revenue} points.
      */
     @Transactional(readOnly = true)
     public List<SalesPoint> salesSeries(String from, String to, String groupBy) {
@@ -106,21 +103,24 @@ public class AnalyticsQueryService {
         LocalDateTime toTs = toDate.plusDays(1).atStartOfDay().minusNanos(1);
 
         // Pre-fill every bucket in the range so the series is continuous.
-        Map<LocalDate, Double> buckets = new TreeMap<>();
+        // Each bucket accumulates {orders, revenue}.
+        Map<LocalDate, double[]> buckets = new TreeMap<>();
         for (LocalDate cursor = fromDate; !cursor.isAfter(toDate); cursor = cursor.plusDays(1)) {
-            buckets.put(bucketKey(cursor, effectiveGroupBy), 0.0);
+            buckets.computeIfAbsent(bucketKey(cursor, effectiveGroupBy), k -> new double[]{0, 0});
         }
 
         List<AnalyticsData> orders = analyticsDataRepository
                 .findByDataTypeAndCollectedAtBetweenOrderByCollectedAtAsc("ORDER_PLACED", fromTs, toTs);
         for (AnalyticsData d : orders) {
             LocalDate key = bucketKey(d.getCollectedAt().toLocalDate(), effectiveGroupBy);
-            buckets.merge(key, d.getValue(), Double::sum);
+            double[] acc = buckets.computeIfAbsent(key, k -> new double[]{0, 0});
+            acc[0] += 1;            // order count
+            acc[1] += d.getValue(); // revenue
         }
 
         List<SalesPoint> result = new ArrayList<>(buckets.size());
-        buckets.forEach((bucketStart, value) -> result.add(new SalesPoint(
-                bucketStart.atStartOfDay().format(TIMESTAMP_FORMAT), value)));
+        buckets.forEach((bucketStart, acc) -> result.add(new SalesPoint(
+                bucketStart, (long) acc[0], acc[1])));
         return result;
     }
 

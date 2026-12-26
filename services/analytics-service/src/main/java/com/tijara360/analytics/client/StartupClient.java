@@ -12,7 +12,7 @@ import java.util.Map;
  * Startup Builder Service (SOP-104). The target is resolved dynamically through
  * Eureka by logical service name — no hardcoded host or port.
  */
-@FeignClient(name = "${analytics.clients.startup-service:startup-service}", path = "/api")
+@FeignClient(name = "${analytics.clients.startup-service:startup-builder-service}", path = "/api")
 public interface StartupClient {
 
     @GetMapping("/projects")
