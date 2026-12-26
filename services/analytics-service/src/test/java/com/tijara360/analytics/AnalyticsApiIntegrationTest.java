@@ -52,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AnalyticsApiIntegrationTest {
 
     private static final String SECRET =
-            "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+            "analytics-test-only-signing-key-0123456789ABCDEF";
 
     @Autowired
     private MockMvc mockMvc;

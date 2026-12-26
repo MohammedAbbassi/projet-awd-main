@@ -4,7 +4,7 @@ spring:
 
   # MySQL database (XAMPP / local MySQL default; use --spring.profiles.active=h2 for H2)
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:awd_project_db}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:analytics_db}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
     username: ${MYSQL_USER:root}
     password: ${MYSQL_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -69,11 +69,11 @@ springdoc:
 
 # --- Security (shared HMAC-SHA256 JWT secret with identity-service) ---
 jwt:
-  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  secret: ${JWT_SECRET}
 
 # --- Inter-service client (OpenFeign via Eureka) and gateway URL ---
 analytics:
   clients:
-    startup-service: ${STARTUP_SERVICE_NAME:startup-builder-service}
+    startup-service: ${STARTUP_SERVICE_NAME:startup-service}
   openapi:
     server-url: ${GATEWAY_URL:http://localhost:8085}

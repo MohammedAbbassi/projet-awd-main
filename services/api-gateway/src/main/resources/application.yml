@@ -23,6 +23,13 @@ spring:
             - Path=/analytics/v3/api-docs
           filters:
             - RewritePath=/analytics(?<rest>.*), $\{rest}
+        # Startup Builder OpenAPI spec, exposed through the gateway.
+        - id: startup-api-docs
+          uri: lb://startup-service
+          predicates:
+            - Path=/startup/v3/api-docs
+          filters:
+            - RewritePath=/startup(?<rest>.*), $\{rest}
         # Business routes: forwarded as-is to the Analytics Service
         - id: ANALYTICS-SERVICE
           uri: lb://analytics-service
@@ -32,7 +39,7 @@ spring:
         - id: STARTUP-SERVICE
           uri: lb://startup-service
           predicates:
-            - Path=/projects/**, /milestones/**
+            - Path=/api/**, /projects/**, /milestones/**
 
 server:
   port: ${SERVER_PORT:8080}
@@ -56,12 +63,14 @@ springdoc:
     urls:
       - name: Analytics Service
         url: /analytics/v3/api-docs
+      - name: Startup Builder Service
+        url: /startup/v3/api-docs
 
 gateway:
   security:
     jwt:
       # Shared with the Auth/Identity Service and downstream microservices.
-      secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      secret: ${JWT_SECRET}
 
 management:
   endpoints:

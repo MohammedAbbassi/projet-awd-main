@@ -37,13 +37,13 @@ import java.util.stream.Collectors;
 public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
 
     private static final List<String> PROTECTED_PREFIXES =
-            List.of("/analytics", "/reports", "/projects", "/milestones");
+            List.of("/analytics", "/reports", "/projects", "/milestones", "/api");
 
     private final SecretKey signingKey;
     private final ObjectMapper objectMapper;
 
     public JwtAuthenticationGatewayFilter(
-            @Value("${gateway.security.jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}")
+            @Value("${gateway.security.jwt.secret}")
             String secret,
             ObjectMapper objectMapper) {
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));

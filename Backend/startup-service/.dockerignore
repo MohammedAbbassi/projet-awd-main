@@ -1,0 +1,7 @@
+**/target
+**/.git
+**/.idea
+**/*.log
+**/data
+**/*.mv.db
+**/*.trace.db

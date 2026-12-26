@@ -49,3 +49,9 @@ Thumbs.db
 
 # Local-only configuration (SOP-105 §4.2)
 application-local.properties
+
+# Local databases and generated backups (preserve locally, never commit)
+**/data/*.mv.db
+**/data/*.trace.db
+**/data/*.lock.db
+Frontend/startup-builder-ui-angular-backup/
