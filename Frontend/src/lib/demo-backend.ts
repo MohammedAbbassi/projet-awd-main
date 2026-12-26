@@ -668,6 +668,20 @@ export async function handleDemoRequest<T>(
   await new Promise((resolve) => setTimeout(resolve, 120));
 
   // Identity
+  if (p === "/api/v1/users" && m === "GET") {
+    const users: UserProfile[] = DEMO_ACCOUNTS.map((account, index) => ({
+      id: index + 1,
+      email: account.email,
+      enabled: true,
+      createdAt: daysAgoIso(120 - index * 21),
+      firstName: account.firstName,
+      lastName: account.lastName,
+      phone: null,
+      bio: null,
+      roles: [...account.roles],
+    }));
+    return users as T;
+  }
   if (p === "/api/v1/users/me") {
     if (m === "PUT" || m === "PATCH") {
       profile = { ...profile, ...data, roles: profile.roles };

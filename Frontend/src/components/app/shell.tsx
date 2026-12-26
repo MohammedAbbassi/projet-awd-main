@@ -8,6 +8,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   ArrowUpRight,
+  BookOpen,
   CalendarDays,
   ChartLine,
   ChevronsUpDown,
@@ -23,14 +24,23 @@ import {
   Rocket,
   Search,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Store,
   Users,
   Warehouse,
 } from "lucide-react";
+import { API_URL } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { DEMO_TOKEN } from "@/lib/demo-backend";
+import {
+  hasAnyRole,
+  ROLE_ADMIN,
+  ROLE_SELLER,
+  ROLE_USER,
+  workspaceLabel,
+} from "@/lib/roles";
 import { cn, initials } from "@/lib/utils";
 import { Glyph, Logo } from "@/components/brand";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -73,6 +83,8 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   hint: string;
   exact?: boolean;
+  /** Roles allowed to see the entry; omitted = every authenticated role. */
+  roles?: string[];
 }
 
 interface NavGroup {
@@ -80,36 +92,44 @@ interface NavGroup {
   items: NavItem[];
 }
 
+const FRONTOFFICE = [ROLE_USER, ROLE_SELLER, ROLE_ADMIN];
+
 export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Pilotage",
     items: [
       { href: "/app", label: "Aujourd'hui", icon: House, hint: "Vue d'ensemble", exact: true },
-      { href: "/app/analytics", label: "Analytique", icon: ChartLine, hint: "Ventes & rapports" },
+      { href: "/app/analytics", label: "Analytique", icon: ChartLine, hint: "Ventes, rapports & KPI" },
     ],
   },
   {
     label: "Studio",
     items: [
-      { href: "/app/startup", label: "Startup", icon: Rocket, hint: "Projets, idées & plan" },
-      { href: "/app/brand", label: "Marque", icon: Palette, hint: "Charte & assets" },
+      { href: "/app/startup", label: "Startup", icon: Rocket, hint: "Projets, idées & plan", roles: [ROLE_USER, ROLE_ADMIN] },
+      { href: "/app/brand", label: "Marque", icon: Palette, hint: "Charte & assets", roles: [ROLE_USER, ROLE_ADMIN] },
     ],
   },
   {
     label: "Marketing",
     items: [
-      { href: "/app/campaigns", label: "Campagnes", icon: Megaphone, hint: "Acquisition" },
-      { href: "/app/publications", label: "Calendrier", icon: CalendarDays, hint: "Publications" },
-      { href: "/app/accounts", label: "Canaux", icon: Users, hint: "Comptes sociaux" },
-      { href: "/app/copilot", label: "Assistant", icon: Sparkles, hint: "Idées & rédaction" },
+      { href: "/app/campaigns", label: "Campagnes", icon: Megaphone, hint: "Acquisition", roles: [ROLE_SELLER, ROLE_ADMIN] },
+      { href: "/app/publications", label: "Calendrier", icon: CalendarDays, hint: "Publications", roles: [ROLE_SELLER, ROLE_ADMIN] },
+      { href: "/app/accounts", label: "Canaux", icon: Users, hint: "Comptes sociaux", roles: [ROLE_SELLER, ROLE_ADMIN] },
+      { href: "/app/copilot", label: "Assistant", icon: Sparkles, hint: "Idées & rédaction", roles: FRONTOFFICE },
     ],
   },
   {
     label: "Commerce",
     items: [
-      { href: "/app/orders", label: "Commandes", icon: ShoppingBag, hint: "Ventes & livraisons" },
-      { href: "/app/inventory", label: "Stocks", icon: Warehouse, hint: "Mouvements" },
-      { href: "/app/products", label: "Catalogue", icon: Store, hint: "Boutique & produits" },
+      { href: "/app/orders", label: "Commandes", icon: ShoppingBag, hint: "Ventes & livraisons", roles: [ROLE_SELLER, ROLE_ADMIN] },
+      { href: "/app/inventory", label: "Stocks", icon: Warehouse, hint: "Mouvements", roles: [ROLE_SELLER, ROLE_ADMIN] },
+      { href: "/app/products", label: "Catalogue", icon: Store, hint: "Boutique & produits", roles: [ROLE_SELLER, ROLE_ADMIN] },
+    ],
+  },
+  {
+    label: "Backoffice",
+    items: [
+      { href: "/app/admin", label: "Utilisateurs & rôles", icon: ShieldCheck, hint: "Administration", roles: [ROLE_ADMIN] },
     ],
   },
   {
@@ -120,6 +140,17 @@ export const NAV_GROUPS: NavGroup[] = [
 
 const ALL_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
+function visibleGroups(roles: string[] | null | undefined): NavGroup[] {
+  return NAV_GROUPS.map((group) => ({
+    label: group.label,
+    items: group.items.filter((item) => hasAnyRole(roles, item.roles)),
+  })).filter((group) => group.items.length > 0);
+}
+
+function visibleItems(roles: string[] | null | undefined): NavItem[] {
+  return visibleGroups(roles).flatMap((group) => group.items);
+}
+
 function isActive(pathname: string, item: NavItem): boolean {
   if (item.exact) return pathname === item.href;
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -129,11 +160,19 @@ function Wordmark({ compact = false }: { compact?: boolean }) {
   return <Logo inverted compact={compact} />;
 }
 
-function NavList({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
+function NavList({
+  onNavigate,
+  collapsed = false,
+  groups,
+}: {
+  onNavigate?: () => void;
+  collapsed?: boolean;
+  groups: NavGroup[];
+}) {
   const pathname = usePathname();
   return (
     <nav className={collapsed ? "space-y-1" : "space-y-4"} aria-label="Navigation principale">
-      {NAV_GROUPS.map((group, groupIndex) => (
+      {groups.map((group, groupIndex) => (
         <div key={group.label}>
           {collapsed ? (
             groupIndex > 0 ? <div aria-hidden className="mx-auto my-2 h-px w-6 bg-white/10" /> : null
@@ -235,7 +274,15 @@ function GatewayStatus({ collapsed = false }: { collapsed?: boolean }) {
   );
 }
 
-function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+function CommandPalette({
+  open,
+  onOpenChange,
+  items,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  items: NavItem[];
+}) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
   const [cursor, setCursor] = React.useState(0);
@@ -243,11 +290,11 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
 
   const results = React.useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    if (!normalized) return ALL_ITEMS;
-    return ALL_ITEMS.filter((item) =>
+    if (!normalized) return items;
+    return items.filter((item) =>
       `${item.label} ${item.hint} ${item.href}`.toLowerCase().includes(normalized),
     );
-  }, [query]);
+  }, [query, items]);
 
   React.useEffect(() => {
     if (open) {
@@ -375,7 +422,7 @@ function UserMenu({ collapsed = false }: { collapsed?: boolean }) {
                   {name || email.split("@")[0]}
                 </span>
                 <span className="block truncate text-[10.5px] text-white/45">
-                  {roles[0]?.replace("ROLE_", "") ?? "Membre"}
+                  {workspaceLabel(roles)} · {roles[0]?.replace("ROLE_", "") ?? "Membre"}
                 </span>
               </span>
               <ChevronsUpDown className="hidden size-3.5 shrink-0 text-white/40 sm:block" strokeWidth={1.6} />
@@ -406,6 +453,17 @@ function UserMenu({ collapsed = false }: { collapsed?: boolean }) {
             </Link>
           </DropdownMenu.Item>
           <DropdownMenu.Item asChild>
+            <a
+              href={`${API_URL}/swagger-ui.html`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] text-white/85 outline-none data-[highlighted]:bg-white/[0.08] data-[highlighted]:text-white"
+            >
+              <BookOpen className="size-4 text-white/55" strokeWidth={1.6} />
+              Swagger / OpenAPI
+            </a>
+          </DropdownMenu.Item>
+          <DropdownMenu.Item asChild>
             <Link
               href="/"
               className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] text-white/85 outline-none data-[highlighted]:bg-white/[0.08] data-[highlighted]:text-white"
@@ -428,12 +486,12 @@ function UserMenu({ collapsed = false }: { collapsed?: boolean }) {
   );
 }
 
-function Breadcrumb() {
+function Breadcrumb({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   const current =
-    ALL_ITEMS.filter((item) => isActive(pathname, item)).sort(
+    items.filter((item) => isActive(pathname, item)).sort(
       (a, b) => b.href.length - a.href.length,
-    )[0] ?? ALL_ITEMS[0];
+    )[0] ?? items[0] ?? ALL_ITEMS[0];
   return (
     <div className="flex items-center gap-2 text-[13px]">
       <span className="hidden text-white/45 sm:inline">MarketLab</span>
@@ -444,6 +502,10 @@ function Breadcrumb() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const { session, profile } = useAuth();
+  const roles = profile?.roles ?? session?.roles ?? [];
+  const groups = React.useMemo(() => visibleGroups(roles), [roles]);
+  const items = React.useMemo(() => visibleItems(roles), [roles]);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState(false);
@@ -555,7 +617,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </SidebarTooltip>
 
           <div className="no-scrollbar flex-1 overflow-y-auto pb-4">
-            <NavList collapsed={collapsed} />
+            <NavList collapsed={collapsed} groups={groups} />
           </div>
 
           <div className="space-y-3 pt-3">
@@ -596,7 +658,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
               </button>
               <span aria-hidden className="hidden h-4 w-px bg-white/10 lg:block" />
-              <Breadcrumb />
+              <Breadcrumb items={items} />
             </div>
             <div className="flex items-center gap-2 sm:gap-3">
               <button
@@ -607,13 +669,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Search className="size-4" strokeWidth={1.6} />
               </button>
-              <Link
-                href="/app/campaigns"
-                className="hidden h-9 items-center gap-2 rounded-full bg-white px-4 text-[12.5px] font-semibold text-[#060908] transition-colors hover:bg-[#e8f5f0] sm:flex"
-              >
-                <Megaphone className="size-3.5" strokeWidth={1.9} />
-                Nouvelle campagne
-              </Link>
+              {hasAnyRole(roles, [ROLE_SELLER, ROLE_ADMIN]) ? (
+                <Link
+                  href="/app/campaigns"
+                  className="hidden h-9 items-center gap-2 rounded-full bg-white px-4 text-[12.5px] font-semibold text-[#060908] transition-colors hover:bg-[#e8f5f0] sm:flex"
+                >
+                  <Megaphone className="size-3.5" strokeWidth={1.9} />
+                  Nouvelle campagne
+                </Link>
+              ) : null}
               <div className="w-auto">
                 <UserMenu />
               </div>
@@ -628,7 +692,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
           <DialogContent variant="right" title="MarketLab" description="Espace marchand.">
             <div className="space-y-6">
-              <NavList onNavigate={() => setMobileOpen(false)} />
+              <NavList onNavigate={() => setMobileOpen(false)} groups={groups} />
               <GatewayStatus />
               <div className="border-t border-white/10 pt-4">
                 <UserMenu />
@@ -637,7 +701,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </DialogContent>
         </Dialog>
 
-        <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+        <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={items} />
       </div>
     </Tooltip.Provider>
   );

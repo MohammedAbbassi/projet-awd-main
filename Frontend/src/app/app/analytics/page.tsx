@@ -22,6 +22,8 @@ import { SelectField } from "@/components/ui/select";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/badge";
 import { useActiveStore } from "@/lib/use-store";
+import { useAuth } from "@/lib/auth";
+import { hasAnyRole, isAdmin as isAdminRole, ROLE_ADMIN, ROLE_SELLER } from "@/lib/roles";
 import { apiFetch, fetcher, messageFrom, qs } from "@/lib/api";
 import {
   formatCompact,
@@ -81,6 +83,10 @@ function defaultRange(days: number): { from: string; to: string } {
 
 export default function AnalyticsPage() {
   const { store, isLoading: storesLoading } = useActiveStore();
+  const { session, profile } = useAuth();
+  const roles = profile?.roles ?? session?.roles ?? [];
+  const isBackoffice = isAdminRole(roles);
+  const canGenerateReports = hasAnyRole(roles, [ROLE_SELLER, ROLE_ADMIN]);
   const [period, setPeriod] = React.useState("MONTH");
   const [groupBy, setGroupBy] = React.useState("DAY");
   const [range, setRange] = React.useState<{ from: string; to: string }>({ from: "", to: "" });
@@ -428,6 +434,7 @@ export default function AnalyticsPage() {
             </div>
           </Panel>
 
+          {canGenerateReports ? (
           <Panel label="Rapports" title="Générer un rapport" bodyClassName="p-4" className="scroll-mt-24" >
             <div id="rapports" className="space-y-4">
               <Field label="Type de rapport">
@@ -525,6 +532,15 @@ export default function AnalyticsPage() {
               ) : null}
             </div>
           </Panel>
+          ) : (
+            <Panel label="Rapports" title="Lecture seule" bodyClassName="p-4">
+              <p className="text-[12px] leading-relaxed text-muted">
+                Votre espace <span className="font-medium text-white">Frontoffice débutant</span>{" "}
+                consulte les tableaux de bord et les séries de ventes. La génération de
+                rapports est réservée aux vendeurs et au backoffice administrateur.
+              </p>
+            </Panel>
+          )}
 
           <Panel label="Sources" title="Ce que mesure le poste" bodyClassName="p-4">
             <ul className="space-y-3">
@@ -560,7 +576,7 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      <AnalyticsManager storeId={store?.id ?? null} />
+      {isBackoffice ? <AnalyticsManager storeId={store?.id ?? null} /> : null}
     </div>
   );
 }

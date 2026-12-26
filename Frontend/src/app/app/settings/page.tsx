@@ -24,12 +24,17 @@ import { Skeleton } from "@/components/ui/states";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useAuth } from "@/lib/auth";
 import { useActiveStore } from "@/lib/use-store";
+import { API_URL } from "@/lib/api";
+import { isAdmin as isAdminRole } from "@/lib/roles";
 import { formatDateTime, formatNumber, initials, titleCase } from "@/lib/utils";
 
 const ROLE_COPY: Record<string, string> = {
-  ROLE_ADMIN: "Accès complet : campagnes, commandes, stocks, catalogue, analytique.",
-  ROLE_SELLER: "Pilotage commercial : boutique, campagnes, commandes et stocks.",
-  ROLE_USER: "Lecture du poste et gestion du profil.",
+  ROLE_ADMIN:
+    "Backoffice : administration des comptes, CRUD analytique complet (rapports, tableaux de bord, KPI), accès à Swagger.",
+  ROLE_SELLER:
+    "Frontoffice vendeur : boutique, campagnes, commandes, stocks et génération de rapports analytiques.",
+  ROLE_USER:
+    "Frontoffice débutant : startup, marque, assistant et lecture des tableaux de bord analytiques.",
 };
 
 function roleLabel(role: string): string {
@@ -185,9 +190,10 @@ export default function SettingsPage() {
                 ) : null}
 
                 <p className="mt-4 text-[11.5px] leading-relaxed text-muted">
-                  L&apos;édition du profil n&apos;est pas exposée par le service d&apos;identité.
-                  Les champs ci-dessus sont ceux que renvoie{" "}
-                  <code className="text-[12px] text-ink">/api/v1/users/me</code>.
+                  Les champs ci-dessus proviennent de{" "}
+                  <code className="text-[12px] text-ink">GET /api/v1/users/me</code> ; leur
+                  mise à jour partielle est disponible via{" "}
+                  <code className="text-[12px] text-ink">PATCH /api/v1/users/me</code>.
                 </p>
               </>
             )}
@@ -237,7 +243,7 @@ export default function SettingsPage() {
               </li>
               <li className="flex items-center justify-between gap-3 border-b border-line pb-2.5">
                 <span className="label">Émetteur</span>
-                <span className="text-[12px] text-ink">Keycloak · realm tijara</span>
+                <span className="text-[12px] text-ink">identity-service · JWT HMAC</span>
               </li>
               <li className="flex items-center justify-between gap-3 border-b border-line pb-2.5">
                 <span className="label">Empreinte</span>
@@ -342,16 +348,26 @@ export default function SettingsPage() {
             <div className="mt-4 border-t border-line pt-4">
               <Chip tone="outline">Support</Chip>
               <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-                Besoin d&apos;un rôle supplémentaire ? La console Keycloak du realm{" "}
-                <span className="font-medium text-ink">tijara</span> gère les affectations.
+                Besoin d&apos;un rôle supplémentaire ? Les rôles RBAC sont portés par le
+                service <span className="font-medium text-ink">identity-service</span>
+                {isAdminRole(profile?.roles) ? " et administrables depuis le backoffice." : "."}
               </p>
+              {isAdminRole(profile?.roles) ? (
+                <Link
+                  href="/app/admin"
+                  className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-clay hover:underline"
+                >
+                  Ouvrir le backoffice
+                  <ArrowUpRight className="size-3" strokeWidth={1.5} />
+                </Link>
+              ) : null}
               <a
-                href="http://localhost:8180/admin"
+                href={`${API_URL}/swagger-ui.html`}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-clay hover:underline"
+                className="mt-2 flex items-center gap-1 text-[12px] font-medium text-clay hover:underline"
               >
-                Ouvrir la console
+                Ouvrir Swagger UI
                 <ArrowUpRight className="size-3" strokeWidth={1.5} />
               </a>
             </div>
