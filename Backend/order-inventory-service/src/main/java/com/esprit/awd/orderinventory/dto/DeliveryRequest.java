@@ -2,6 +2,8 @@ package com.esprit.awd.orderinventory.dto;
 
 import jakarta.validation.constraints.NotBlank;
 
+import java.time.LocalDateTime;
+
 public class DeliveryRequest {
 
     @NotBlank(message = "L'adresse de livraison est obligatoire")
@@ -10,6 +12,7 @@ public class DeliveryRequest {
     private String city;
     private String country;
     private String carrier;
+    private LocalDateTime estimatedDeliveryDate;
 
     public String getAddress() {
         return address;
@@ -41,5 +44,13 @@ public class DeliveryRequest {
 
     public void setCarrier(String carrier) {
         this.carrier = carrier;
+    }
+
+    public LocalDateTime getEstimatedDeliveryDate() {
+        return estimatedDeliveryDate;
+    }
+
+    public void setEstimatedDeliveryDate(LocalDateTime estimatedDeliveryDate) {
+        this.estimatedDeliveryDate = estimatedDeliveryDate;
     }
 }

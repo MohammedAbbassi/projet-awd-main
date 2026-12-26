@@ -30,6 +30,9 @@ public class Inventory {
     private Integer quantityAvailable = 0;
 
     @Column(nullable = false)
+    private Integer quantityReserved = 0;
+
+    @Column(nullable = false)
     private Integer minimumQuantity = 5;
 
     @Column(precision = 12, scale = 2)
@@ -48,11 +51,30 @@ public class Inventory {
     }
 
     public Inventory(Long productId, Long storeId, Integer quantityAvailable, Integer minimumQuantity, BigDecimal unitPrice) {
+        if (quantityAvailable != null && quantityAvailable < 0) {
+            throw new IllegalArgumentException("La quantite disponible ne peut pas etre negative");
+        }
+        if (minimumQuantity != null && minimumQuantity < 0) {
+            throw new IllegalArgumentException("Le seuil minimum ne peut pas etre negatif");
+        }
         this.productId = productId;
         this.storeId = storeId;
         this.quantityAvailable = quantityAvailable != null ? quantityAvailable : 0;
+        this.quantityReserved = 0;
         this.minimumQuantity = minimumQuantity != null ? minimumQuantity : 5;
         this.unitPrice = unitPrice;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    @PrePersist
+    @PreUpdate
+    protected void validateInvariants() {
+        if (this.quantityAvailable == null || this.quantityAvailable < 0) {
+            throw new IllegalStateException("La quantite disponible ne peut pas etre negative");
+        }
+        if (this.quantityReserved == null || this.quantityReserved < 0) {
+            throw new IllegalStateException("La quantite reservee ne peut pas etre negative");
+        }
         this.updatedAt = LocalDateTime.now();
     }
 
@@ -62,6 +84,11 @@ public class Inventory {
 
     public boolean checkLowStock() {
         return quantityAvailable <= minimumQuantity;
+    }
+
+    public int getTotalQuantity() {
+        return (quantityAvailable != null ? quantityAvailable : 0)
+                + (quantityReserved != null ? quantityReserved : 0);
     }
 
     public void updateStock(int newQuantity) {
@@ -85,6 +112,40 @@ public class Inventory {
             throw new IllegalArgumentException("La quantite a ajouter doit etre positive");
         }
         this.quantityAvailable += quantity;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public void reserveQuantity(int quantity) {
+        if (!checkAvailability(quantity)) {
+            throw new IllegalStateException("Stock insuffisant pour reserver le produit " + productId);
+        }
+        this.quantityAvailable -= quantity;
+        this.quantityReserved = (this.quantityReserved != null ? this.quantityReserved : 0) + quantity;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public void releaseReservedQuantity(int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("La quantite a liberer doit etre positive");
+        }
+        int currentReserved = this.quantityReserved != null ? this.quantityReserved : 0;
+        if (currentReserved < quantity) {
+            throw new IllegalStateException("Quantite reservee insuffisante pour le produit " + productId);
+        }
+        this.quantityReserved = currentReserved - quantity;
+        this.quantityAvailable += quantity;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public void commitReservedQuantity(int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("La quantite a confirmer doit etre positive");
+        }
+        int currentReserved = this.quantityReserved != null ? this.quantityReserved : 0;
+        if (currentReserved < quantity) {
+            throw new IllegalStateException("Quantite reservee insuffisante pour finaliser la sortie du produit " + productId);
+        }
+        this.quantityReserved = currentReserved - quantity;
         this.updatedAt = LocalDateTime.now();
     }
 
@@ -129,6 +190,14 @@ public class Inventory {
         this.quantityAvailable = quantityAvailable;
     }
 
+    public Integer getQuantityReserved() {
+        return quantityReserved;
+    }
+
+    public void setQuantityReserved(Integer quantityReserved) {
+        this.quantityReserved = quantityReserved;
+    }
+
     public Integer getMinimumQuantity() {
         return minimumQuantity;
     }
@@ -151,6 +220,10 @@ public class Inventory {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 
     public List<StockMovement> getMovements() {

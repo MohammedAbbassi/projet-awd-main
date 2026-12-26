@@ -1,18 +1,23 @@
-version: '3.8'
-
 services:
   # Base de donnees PostgreSQL pour Identity Service
   postgres-identity:
     image: postgres:16-alpine
     container_name: awd-postgres-identity
     environment:
-      POSTGRES_DB: identitydb
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
+      POSTGRES_DB: ${POSTGRES_DB:-identitydb}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres}
     ports:
       - "5432:5432"
     volumes:
       - pgdata_identity:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-identitydb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - tijara360-network
     restart: unless-stopped
 
   # Cache & Sessions Redis (pour la revocation rapide des JWT/Refresh Tokens)
@@ -21,30 +26,148 @@ services:
     container_name: awd-redis
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - tijara360-network
     restart: unless-stopped
 
-  # Base de donnees MySQL pour Order & Inventory Service
+  # Base de donnees MySQL 8 pour Order & Inventory Service
   mysql-order-inventory:
     image: mysql:8.4
     container_name: awd-mysql-order-inventory
     environment:
-      MYSQL_DATABASE: orderinventorydb
-      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: ${MYSQL_DB:-orderinventorydb}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-change_me_mysql}
     ports:
       - "3306:3306"
     volumes:
       - mysqldata_order_inventory:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_PASSWORD:-change_me_mysql}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - tijara360-network
     restart: unless-stopped
 
   # Message Broker RabbitMQ avec console d'administration
   rabbitmq:
     image: rabbitmq:3-management-alpine
     container_name: awd-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
     ports:
       - "5672:5672"     # Protocole AMQP
-      - "15672:15672"   # Console web http://localhost:15672 (guest/guest)
+      - "15672:15672"   # Console web http://localhost:15672
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - tijara360-network
+    restart: unless-stopped
+
+  # Eureka Discovery Server
+  discovery-server:
+    build:
+      context: ./discovery-server
+      dockerfile: Dockerfile
+    container_name: awd-discovery-server
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - tijara360-network
+    restart: unless-stopped
+
+  # Microservice Order & Inventory
+  order-inventory-service:
+    build:
+      context: ./order-inventory-service
+      dockerfile: Dockerfile
+    container_name: awd-order-inventory-service
+    depends_on:
+      mysql-order-inventory:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: mysql
+      SERVER_PORT: 8084
+      MYSQL_HOST: mysql-order-inventory
+      MYSQL_PORT: 3306
+      MYSQL_DB: ${MYSQL_DB:-orderinventorydb}
+      MYSQL_USER: ${MYSQL_USER:-root}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change_me_mysql}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_LISTENER_ENABLED: "true"
+      EUREKA_ENABLED: "true"
+      EUREKA_URL: http://discovery-server:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:-change_me_jwt_secret_key_with_at_least_32_bytes_2026}
+      JWT_SECURITY_ENABLED: ${JWT_SECURITY_ENABLED:-true}
+    ports:
+      - "8084:8084"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health | grep -q UP"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    networks:
+      - tijara360-network
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: awd-api-gateway
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      order-inventory-service:
+        condition: service_healthy
+    environment:
+      EUREKA_URL: http://discovery-server:8761/eureka/
+    ports:
+      - "8085:8085"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health | grep -q UP"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 35s
+    networks:
+      - tijara360-network
     restart: unless-stopped
 
 volumes:
   pgdata_identity:
   mysqldata_order_inventory:
+  rabbitmq_data:
+
+networks:
+  tijara360-network:
+    driver: bridge

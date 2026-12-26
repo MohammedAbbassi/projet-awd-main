@@ -1,5 +1,6 @@
 package com.esprit.awd.orderinventory.repository;
 
+import com.esprit.awd.orderinventory.model.MovementType;
 import com.esprit.awd.orderinventory.model.StockMovement;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -11,5 +12,11 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
 
     Page<StockMovement> findByInventoryProductIdOrderByMovementDateDesc(Long productId, Pageable pageable);
 
+    Page<StockMovement> findByInventoryIdOrderByMovementDateDesc(Long inventoryId, Pageable pageable);
+
     Page<StockMovement> findAllByOrderByMovementDateDesc(Pageable pageable);
+
+    boolean existsByInventoryIdAndMovementTypeAndReferenceId(Long inventoryId,
+                                                             MovementType movementType,
+                                                             String referenceId);
 }

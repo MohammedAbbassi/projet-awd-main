@@ -7,12 +7,14 @@ import java.time.LocalDateTime;
 public class StockMovementResponse {
 
     private Long id;
+    private Long inventoryId;
     private Long productId;
     private MovementType movementType;
     private Integer quantity;
     private Integer previousQuantity;
     private Integer newQuantity;
     private LocalDateTime movementDate;
+    private LocalDateTime createdAt;
     private String reason;
     private String referenceId;
 
@@ -22,6 +24,14 @@ public class StockMovementResponse {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getInventoryId() {
+        return inventoryId;
+    }
+
+    public void setInventoryId(Long inventoryId) {
+        this.inventoryId = inventoryId;
     }
 
     public Long getProductId() {
@@ -70,6 +80,14 @@ public class StockMovementResponse {
 
     public void setMovementDate(LocalDateTime movementDate) {
         this.movementDate = movementDate;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 
     public String getReason() {

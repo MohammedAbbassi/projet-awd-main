@@ -1,5 +1,5 @@
 server:
-  port: 8084
+  port: ${SERVER_PORT:8084}
 
 spring:
   application:
@@ -11,7 +11,7 @@ spring:
     password: ""
   h2:
     console:
-      enabled: true
+      enabled: ${H2_CONSOLE_ENABLED:true}
       path: /h2-console
   jpa:
     database-platform: org.hibernate.dialect.H2Dialect
@@ -28,6 +28,21 @@ spring:
       simple:
         auto-startup: ${RABBITMQ_LISTENER_ENABLED:false}
         missing-queues-fatal: false
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1000ms
+          multiplier: 2.0
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          default:
+            connectTimeout: 3000
+            readTimeout: 5000
 
 eureka:
   client:
@@ -47,7 +62,7 @@ management:
         include: health,info,metrics
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
   health:
     rabbit:
       enabled: ${RABBITMQ_ENABLED:false}
@@ -59,20 +74,35 @@ springdoc:
     path: /swagger-ui.html
 
 jwt:
-  # Meme cle secrete HMAC-SHA256 que identity-service pour valider les tokens JWT
+  # Cle HMAC-SHA256 partagee avec identity-service (a definir via variable d'environnement JWT_SECRET)
   secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
 
 app:
   security:
-    enabled: ${JWT_SECURITY_ENABLED:false}
+    enabled: ${JWT_SECURITY_ENABLED:true}
+  clients:
+    store:
+      url: ${STORE_SERVICE_URL:}
+      validation-enabled: ${STORE_VALIDATION_ENABLED:false}
+  outbox:
+    poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:5000}
   rabbitmq:
     enabled: ${RABBITMQ_ENABLED:false}
     exchange: tijara360.events
+    dlx: tijara360.events.dlx
     queues:
       product-created: order-inventory.product-created.queue
+      product-created-dlq: order-inventory.product-created.dlq
     routing-keys:
       product-created: store.product.created
+      product-created-dlq: store.product.created.dlq
       order-created: order.created
       order-cancelled: order.cancelled
       order-status-updated: order.status.updated
       stock-low: inventory.stock.low
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{correlationId:-none}] %logger{36} - %msg%n"
+  level:
+    com.esprit.awd.orderinventory: INFO

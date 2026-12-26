@@ -10,9 +10,12 @@ public class DeliveryResponse {
     private Long orderId;
     private String orderNumber;
     private String address;
+    private String shippingAddress;
     private String city;
     private String country;
+    private LocalDateTime estimatedDeliveryDate;
     private LocalDateTime deliveryDate;
+    private LocalDateTime deliveredAt;
     private DeliveryStatus status;
     private String trackingNumber;
     private String carrier;
@@ -49,6 +52,15 @@ public class DeliveryResponse {
 
     public void setAddress(String address) {
         this.address = address;
+        this.shippingAddress = address;
+    }
+
+    public String getShippingAddress() {
+        return shippingAddress;
+    }
+
+    public void setShippingAddress(String shippingAddress) {
+        this.shippingAddress = shippingAddress;
     }
 
     public String getCity() {
@@ -67,12 +79,29 @@ public class DeliveryResponse {
         this.country = country;
     }
 
+    public LocalDateTime getEstimatedDeliveryDate() {
+        return estimatedDeliveryDate;
+    }
+
+    public void setEstimatedDeliveryDate(LocalDateTime estimatedDeliveryDate) {
+        this.estimatedDeliveryDate = estimatedDeliveryDate;
+    }
+
     public LocalDateTime getDeliveryDate() {
         return deliveryDate;
     }
 
     public void setDeliveryDate(LocalDateTime deliveryDate) {
         this.deliveryDate = deliveryDate;
+        this.deliveredAt = deliveryDate;
+    }
+
+    public LocalDateTime getDeliveredAt() {
+        return deliveredAt;
+    }
+
+    public void setDeliveredAt(LocalDateTime deliveredAt) {
+        this.deliveredAt = deliveredAt;
     }
 
     public DeliveryStatus getStatus() {

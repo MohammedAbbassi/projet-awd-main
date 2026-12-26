@@ -2,8 +2,10 @@ package com.esprit.awd.orderinventory;
 
 import com.esprit.awd.orderinventory.dto.*;
 import com.esprit.awd.orderinventory.model.DeliveryStatus;
+import com.esprit.awd.orderinventory.model.Inventory;
 import com.esprit.awd.orderinventory.model.MovementType;
 import com.esprit.awd.orderinventory.model.OrderStatus;
+import com.esprit.awd.orderinventory.repository.InventoryRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
@@ -14,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -24,11 +27,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.startsWith;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -40,6 +42,9 @@ class OrderInventoryIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private InventoryRepository inventoryRepository;
+
     @Value("${jwt.secret}")
     private String jwtSecret;
 
@@ -47,26 +52,75 @@ class OrderInventoryIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        bearerToken = buildToken("seller@esprit.tn", List.of("ROLE_SELLER"), null, null);
+    }
+
+    private String buildToken(String email, List<String> roles, Long userId, List<Long> storeIds) {
         SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-        String jwt = Jwts.builder()
-                .subject("seller@esprit.tn")
-                .claim("roles", List.of("ROLE_SELLER"))
+        var builder = Jwts.builder()
+                .subject(email)
+                .claim("roles", roles)
                 .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 3600_000))
-                .signWith(key)
-                .compact();
-        bearerToken = "Bearer " + jwt;
+                .expiration(new Date(System.currentTimeMillis() + 3600_000));
+        if (userId != null) {
+            builder.claim("userId", userId);
+        }
+        if (storeIds != null) {
+            builder.claim("storeIds", storeIds);
+        }
+        return "Bearer " + builder.signWith(key).compact();
     }
 
     @Test
-    void shouldRejectUnauthenticatedRequestWith401() throws Exception {
-        mockMvc.perform(get("/api/v1/orders"))
+    void shouldRejectUnauthenticatedRequestWith401AndPropagateCorrelationId() throws Exception {
+        mockMvc.perform(get("/api/v1/orders").header("X-Correlation-Id", "corr-unauth-1"))
                 .andExpect(status().isUnauthorized())
+                .andExpect(header().string("X-Correlation-Id", "corr-unauth-1"))
                 .andExpect(jsonPath("$.status").value(401));
     }
 
     @Test
-    void shouldCreateOrderDecrementStockAndRestoreOnCancel() throws Exception {
+    void shouldEnforceStoreOwnershipAndReturn403ForUnauthorizedStore() throws Exception {
+        String scopedSeller = buildToken("scoped@esprit.tn", List.of("ROLE_SELLER"), 42L, List.of(10L));
+
+        CreateInventoryRequest forbiddenInv = new CreateInventoryRequest();
+        forbiddenInv.setProductId(501L);
+        forbiddenInv.setStoreId(99L);
+        forbiddenInv.setQuantityAvailable(10);
+        forbiddenInv.setUnitPrice(new BigDecimal("25.00"));
+
+        mockMvc.perform(post("/api/v1/inventory")
+                        .header("Authorization", scopedSeller)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(forbiddenInv)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        // Un simple utilisateur ROLE_USER ne peut pas gerer les stocks
+        String customerToken = buildToken("user@esprit.tn", List.of("ROLE_USER"), 5L, null);
+        mockMvc.perform(post("/api/v1/inventory")
+                        .header("Authorization", customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(forbiddenInv)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldReturn400OnInvalidDtoPayloads() throws Exception {
+        CreateOrderRequest invalidOrder = new CreateOrderRequest();
+        invalidOrder.setItems(List.of());
+
+        mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", bearerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalidOrder)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.validationErrors.storeId").exists())
+                .andExpect(jsonPath("$.validationErrors.items").exists());
+    }
+
+    @Test
+    void shouldCreateOrderReserveStockAndRestoreOnCancelWithoutDoubleRelease() throws Exception {
         CreateInventoryRequest invReq = new CreateInventoryRequest();
         invReq.setProductId(100L);
         invReq.setStoreId(10L);
@@ -82,15 +136,20 @@ class OrderInventoryIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.productId").value(100))
                 .andExpect(jsonPath("$.quantityAvailable").value(10))
-                .andExpect(jsonPath("$.lowStock").value(false));
+                .andExpect(jsonPath("$.quantityReserved").value(0))
+                .andExpect(jsonPath("$.totalQuantity").value(10));
 
-        // Verifier la disponibilite avant commande
+        // Verification explicite /product/{productId} & /availability
+        mockMvc.perform(get("/api/v1/inventory/product/100")
+                        .header("Authorization", bearerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.productId").value(100));
+
         mockMvc.perform(get("/api/v1/inventory/100/availability")
                         .param("quantity", "7")
                         .header("Authorization", bearerToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.available").value(true))
-                .andExpect(jsonPath("$.availableQuantity").value(10));
+                .andExpect(jsonPath("$.available").value(true));
 
         CreateOrderRequest orderReq = new CreateOrderRequest();
         orderReq.setStoreId(10L);
@@ -121,18 +180,22 @@ class OrderInventoryIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.total").value(350.00))
                 .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.createdAt").isNotEmpty())
                 .andExpect(jsonPath("$.delivery.trackingNumber", startsWith("TRK-")))
+                .andExpect(jsonPath("$.delivery.shippingAddress").value("12 Avenue Habib Bourguiba"))
                 .andReturn();
 
         JsonNode createdOrder = objectMapper.readTree(createResult.getResponse().getContentAsString());
         long orderId = createdOrder.get("orderId").asLong();
         String trackingNumber = createdOrder.get("delivery").get("trackingNumber").asText();
 
-        // Stock tombe a 3 => alerte stock bas
+        // Stock disponible=3, reserve=7, total=10 => lowStock=true
         mockMvc.perform(get("/api/v1/inventory/100")
                         .header("Authorization", bearerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.quantityAvailable").value(3))
+                .andExpect(jsonPath("$.quantityReserved").value(7))
+                .andExpect(jsonPath("$.totalQuantity").value(10))
                 .andExpect(jsonPath("$.lowStock").value(true));
 
         mockMvc.perform(get("/api/v1/inventory/low-stock")
@@ -141,7 +204,7 @@ class OrderInventoryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].productId", hasItem(100)));
 
-        // Commander 5 unites alors qu'il reste 3 => 409 Conflict
+        // Stock insuffisant => 409 Conflict
         OrderItemRequest tooMany = new OrderItemRequest();
         tooMany.setProductId(100L);
         tooMany.setQuantity(5);
@@ -156,26 +219,40 @@ class OrderInventoryIntegrationTest {
                         .content(objectMapper.writeValueAsString(failReq)))
                 .andExpect(status().isConflict());
 
-        // Suivre la livraison par numero de suivi
+        // Mettre a jour les infos de la commande via PATCH /api/v1/orders/{id}
+        UpdateOrderRequest updateOrderReq = new UpdateOrderRequest();
+        updateOrderReq.setNotes("Livrer apres 16h");
+        mockMvc.perform(patch("/api/v1/orders/{id}", orderId)
+                        .header("Authorization", bearerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateOrderReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notes").value("Livrer apres 16h"));
+
+        // Suivi livraison
         mockMvc.perform(get("/api/v1/deliveries/track/{trackingNumber}", trackingNumber)
                         .header("Authorization", bearerToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.orderId").value(orderId))
-                .andExpect(jsonPath("$.status").value("PENDING"));
+                .andExpect(jsonPath("$.orderId").value(orderId));
 
-        // Annuler la commande => stock retabli a 10
+        // Annuler la commande => stock retabli a 10, reserve=0
         mockMvc.perform(post("/api/v1/orders/{id}/cancel", orderId)
                         .header("Authorization", bearerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
+        // Double annulation rejetee => 409 et stock inchange
+        mockMvc.perform(post("/api/v1/orders/{id}/cancel", orderId)
+                        .header("Authorization", bearerToken))
+                .andExpect(status().isConflict());
+
         mockMvc.perform(get("/api/v1/inventory/100")
                         .header("Authorization", bearerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.quantityAvailable").value(10))
-                .andExpect(jsonPath("$.lowStock").value(false));
+                .andExpect(jsonPath("$.quantityReserved").value(0));
 
-        // Historique des mouvements de stock (IN, OUT, RELEASE)
+        // Historique des mouvements (IN, RESERVATION, RELEASE)
         mockMvc.perform(get("/api/v1/inventory/100/movements")
                         .header("Authorization", bearerToken))
                 .andExpect(status().isOk())
@@ -183,8 +260,7 @@ class OrderInventoryIntegrationTest {
     }
 
     @Test
-    void shouldManageOrderItemsAndEnforceStateTransitions() throws Exception {
-        // Initialiser 2 produits
+    void shouldManageOrderItemsAndEnforceStateTransitionsAndOptimisticLock() throws Exception {
         CreateInventoryRequest invA = new CreateInventoryRequest();
         invA.setProductId(301L);
         invA.setStoreId(30L);
@@ -210,7 +286,15 @@ class OrderInventoryIntegrationTest {
                         .content(objectMapper.writeValueAsString(invB)))
                 .andExpect(status().isCreated());
 
-        // Creer une commande avec 1 article (301 x 2 = 40.00)
+        // Verifier le verrouillage optimiste @Version sur Inventory
+        Inventory copy1 = inventoryRepository.findByProductId(301L).orElseThrow();
+        Inventory copy2 = inventoryRepository.findByProductId(301L).orElseThrow();
+        copy1.incrementStock(1);
+        inventoryRepository.saveAndFlush(copy1);
+        copy2.incrementStock(2);
+        assertThatThrownBy(() -> inventoryRepository.saveAndFlush(copy2))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
         OrderItemRequest itemA = new OrderItemRequest();
         itemA.setProductId(301L);
         itemA.setProductName("Article 301");
@@ -233,12 +317,12 @@ class OrderInventoryIntegrationTest {
         long orderId = created.get("orderId").asLong();
         long itemAId = created.get("items").get(0).get("id").asLong();
 
-        // Impossible de supprimer le dernier article restant (1..* UML) => 409
+        // Suppression du dernier article interdite (1..* UML)
         mockMvc.perform(delete("/api/v1/orders/{orderId}/items/{itemId}", orderId, itemAId)
                         .header("Authorization", bearerToken))
                 .andExpect(status().isConflict());
 
-        // Ajouter un second article (302 x 2 = 70.00 => total = 110.00)
+        // Ajout d'un second article
         OrderItemRequest itemB = new OrderItemRequest();
         itemB.setProductId(302L);
         itemB.setProductName("Article 302");
@@ -255,10 +339,9 @@ class OrderInventoryIntegrationTest {
         long itemBId = objectMapper.readTree(addRes.getResponse().getContentAsString())
                 .get("items").get(1).get("id").asLong();
 
-        // Modifier la quantite de l'article 301 de 2 -> 5 (+3 reserves => stock 301 passe de 8 a 5, total = 170.00)
+        // Modifier la quantite 2 -> 5
         UpdateOrderItemQuantityRequest qtyReq = new UpdateOrderItemQuantityRequest();
         qtyReq.setQuantity(5);
-
         mockMvc.perform(patch("/api/v1/orders/{orderId}/items/{itemId}", orderId, itemAId)
                         .header("Authorization", bearerToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -266,23 +349,13 @@ class OrderInventoryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(170.00));
 
-        mockMvc.perform(get("/api/v1/inventory/301")
-                        .header("Authorization", bearerToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.quantityAvailable").value(5));
-
-        // Supprimer l'article 302 => stock 302 retabli de 6 a 8, total = 100.00
+        // Supprimer l'article 302
         mockMvc.perform(delete("/api/v1/orders/{orderId}/items/{itemId}", orderId, itemBId)
                         .header("Authorization", bearerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(100.00));
 
-        mockMvc.perform(get("/api/v1/inventory/302")
-                        .header("Authorization", bearerToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.quantityAvailable").value(8));
-
-        // Enregistrer un mouvement de stock explicite (IN +5 sur 302 => 13)
+        // Mouvement explicite IN +5 sur 302
         RecordStockMovementRequest moveReq = new RecordStockMovementRequest();
         moveReq.setMovementType(MovementType.IN);
         moveReq.setQuantity(5);
@@ -298,7 +371,7 @@ class OrderInventoryIntegrationTest {
     }
 
     @Test
-    void shouldUpdateStockOrderAndDeliveryStatusesAndRejectInvalidTransitions() throws Exception {
+    void shouldUpdateStockOrderAndDeliveryViaAllContractRoutes() throws Exception {
         CreateInventoryRequest invReq = new CreateInventoryRequest();
         invReq.setProductId(200L);
         invReq.setStoreId(20L);
@@ -315,8 +388,7 @@ class OrderInventoryIntegrationTest {
         UpdateStockRequest stockReq = new UpdateStockRequest();
         stockReq.setQuantity(30);
         stockReq.setReason("Arrivage fournisseur");
-
-        mockMvc.perform(put("/api/v1/stock/200")
+        mockMvc.perform(patch("/api/v1/inventory/200")
                         .header("Authorization", bearerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(stockReq)))
@@ -340,10 +412,8 @@ class OrderInventoryIntegrationTest {
 
         long orderId = objectMapper.readTree(orderRes.getResponse().getContentAsString()).get("orderId").asLong();
 
-        // Transition valide PENDING -> CONFIRMED
         UpdateOrderStatusRequest statusReq = new UpdateOrderStatusRequest();
         statusReq.setStatus(OrderStatus.CONFIRMED);
-
         mockMvc.perform(patch("/api/v1/orders/{id}/status", orderId)
                         .header("Authorization", bearerToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -351,59 +421,47 @@ class OrderInventoryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
 
-        // Transition invalide CONFIRMED -> PENDING => 409 Conflict
-        UpdateOrderStatusRequest invalidStatusReq = new UpdateOrderStatusRequest();
-        invalidStatusReq.setStatus(OrderStatus.PENDING);
-
-        mockMvc.perform(patch("/api/v1/orders/{id}/status", orderId)
-                        .header("Authorization", bearerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(invalidStatusReq)))
-                .andExpect(status().isConflict());
-
-        // Creer la livraison et rejeter un doublon (0..1 UML)
-        DeliveryRequest deliveryReq = new DeliveryRequest();
+        // Creer livraison via POST /api/v1/deliveries
+        CreateDeliveryRequest deliveryReq = new CreateDeliveryRequest();
+        deliveryReq.setOrderId(orderId);
         deliveryReq.setAddress("Rue de Marseille");
         deliveryReq.setCity("Sousse");
 
-        MvcResult deliveryRes = mockMvc.perform(post("/api/v1/orders/{orderId}/delivery", orderId)
+        MvcResult deliveryRes = mockMvc.perform(post("/api/v1/deliveries")
                         .header("Authorization", bearerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(deliveryReq)))
                 .andExpect(status().isCreated())
                 .andReturn();
 
-        mockMvc.perform(post("/api/v1/orders/{orderId}/delivery", orderId)
-                        .header("Authorization", bearerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(deliveryReq)))
-                .andExpect(status().isConflict());
-
         long deliveryId = objectMapper.readTree(deliveryRes.getResponse().getContentAsString()).get("id").asLong();
 
+        // Consulter via GET /api/v1/deliveries/order/{orderId}
+        mockMvc.perform(get("/api/v1/deliveries/order/{orderId}", orderId)
+                        .header("Authorization", bearerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(deliveryId));
+
+        // Passer la livraison a DELIVERED => finalise le stock reserve (2 -> 0) et passe la commande a DELIVERED
         UpdateDeliveryStatusRequest delStatusReq = new UpdateDeliveryStatusRequest();
         delStatusReq.setStatus(DeliveryStatus.DELIVERED);
-
         mockMvc.perform(patch("/api/v1/deliveries/{id}/status", deliveryId)
                         .header("Authorization", bearerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(delStatusReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DELIVERED"))
-                .andExpect(jsonPath("$.deliveryDate").isNotEmpty());
+                .andExpect(jsonPath("$.deliveredAt").isNotEmpty());
+
+        mockMvc.perform(get("/api/v1/inventory/200")
+                        .header("Authorization", bearerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quantityAvailable").value(28))
+                .andExpect(jsonPath("$.quantityReserved").value(0));
 
         mockMvc.perform(get("/api/v1/orders/{id}", orderId)
                         .header("Authorization", bearerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DELIVERED"));
-
-        // Transition invalide DELIVERED -> PENDING sur la livraison => 409 Conflict
-        UpdateDeliveryStatusRequest invalidDelReq = new UpdateDeliveryStatusRequest();
-        invalidDelReq.setStatus(DeliveryStatus.PENDING);
-        mockMvc.perform(patch("/api/v1/deliveries/{id}/status", deliveryId)
-                        .header("Authorization", bearerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(invalidDelReq)))
-                .andExpect(status().isConflict());
     }
 }

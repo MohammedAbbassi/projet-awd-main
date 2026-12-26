@@ -6,7 +6,8 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "deliveries", indexes = {
-        @Index(name = "idx_deliveries_tracking", columnList = "trackingNumber")
+        @Index(name = "idx_deliveries_tracking", columnList = "trackingNumber"),
+        @Index(name = "idx_deliveries_status", columnList = "status")
 })
 public class Delivery {
 
@@ -18,7 +19,7 @@ public class Delivery {
     @JoinColumn(name = "order_id", nullable = false, unique = true)
     private Order order;
 
-    @Column(nullable = false, length = 300)
+    @Column(name = "shipping_address", nullable = false, length = 300)
     private String address;
 
     @Column(length = 100)
@@ -27,6 +28,9 @@ public class Delivery {
     @Column(length = 100)
     private String country;
 
+    private LocalDateTime estimatedDeliveryDate;
+
+    @Column(name = "delivered_at")
     private LocalDateTime deliveryDate;
 
     @Enumerated(EnumType.STRING)
@@ -39,15 +43,39 @@ public class Delivery {
     @Column(length = 100)
     private String carrier;
 
-    @Column(nullable = false)
+    @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    @Column(nullable = false)
     private LocalDateTime updatedAt = LocalDateTime.now();
+
+    @Version
+    private Long version;
 
     public Delivery() {
     }
 
-    public static Delivery createDelivery(String address, String city, String country, String carrier, String trackingNumber) {
+    @PrePersist
+    protected void onCreate() {
+        LocalDateTime now = LocalDateTime.now();
+        if (this.createdAt == null) {
+            this.createdAt = now;
+        }
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public static Delivery createDelivery(String address,
+                                          String city,
+                                          String country,
+                                          String carrier,
+                                          String trackingNumber,
+                                          LocalDateTime estimatedDeliveryDate) {
+        LocalDateTime now = LocalDateTime.now();
         Delivery delivery = new Delivery();
         delivery.setAddress(address);
         delivery.setCity(city);
@@ -55,9 +83,14 @@ public class Delivery {
         delivery.setCarrier(carrier);
         delivery.setStatus(DeliveryStatus.PENDING);
         delivery.setTrackingNumber(trackingNumber);
-        delivery.setCreatedAt(LocalDateTime.now());
-        delivery.setUpdatedAt(LocalDateTime.now());
+        delivery.setEstimatedDeliveryDate(estimatedDeliveryDate != null ? estimatedDeliveryDate : now.plusDays(3));
+        delivery.setCreatedAt(now);
+        delivery.setUpdatedAt(now);
         return delivery;
+    }
+
+    public static Delivery createDelivery(String address, String city, String country, String carrier, String trackingNumber) {
+        return createDelivery(address, city, country, carrier, trackingNumber, null);
     }
 
     public void updateDeliveryStatus(DeliveryStatus newStatus) {
@@ -108,12 +141,24 @@ public class Delivery {
         this.country = country;
     }
 
+    public LocalDateTime getEstimatedDeliveryDate() {
+        return estimatedDeliveryDate;
+    }
+
+    public void setEstimatedDeliveryDate(LocalDateTime estimatedDeliveryDate) {
+        this.estimatedDeliveryDate = estimatedDeliveryDate;
+    }
+
     public LocalDateTime getDeliveryDate() {
         return deliveryDate;
     }
 
     public void setDeliveryDate(LocalDateTime deliveryDate) {
         this.deliveryDate = deliveryDate;
+    }
+
+    public LocalDateTime getDeliveredAt() {
+        return deliveryDate;
     }
 
     public DeliveryStatus getStatus() {
@@ -154,5 +199,9 @@ public class Delivery {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 }
