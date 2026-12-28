@@ -1,21 +1,23 @@
-'use client';
+import { SiteNav } from "@/components/marketing/site-nav";
+import { Hero } from "@/components/marketing/hero";
+import { Modules } from "@/components/marketing/modules";
+import { Workflow } from "@/components/marketing/workflow";
+import { Proof } from "@/components/marketing/proof";
+import { Cta } from "@/components/marketing/cta";
+import { Footer } from "@/components/marketing/footer";
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useAuth } from '@/lib/auth-context';
-
-export default function HomePage() {
-  const { initialized, isAuthenticated } = useAuth();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!initialized) return;
-    router.replace(isAuthenticated ? '/dashboard' : '/login');
-  }, [initialized, isAuthenticated, router]);
-
+export default function LandingPage() {
   return (
-    <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-      Chargement Tijara360 Marketing Studio...
+    <div className="min-h-dvh bg-bone text-ink">
+      <SiteNav />
+      <main>
+        <Hero />
+        <Modules />
+        <Workflow />
+        <Proof />
+        <Cta />
+      </main>
+      <Footer />
     </div>
   );
 }

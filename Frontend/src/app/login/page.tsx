@@ -1,321 +1,217 @@
-'use client';
+"use client";
 
-import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import type { UserRole } from '@/types/auth';
-import { useAuth } from '@/lib/auth-context';
-import { useToast } from '@/lib/toast-context';
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from "lucide-react";
+import { AuthShell } from "@/components/auth/auth-shell";
+import { useAuth } from "@/lib/auth";
+import { messageFrom } from "@/lib/api";
+
+const schema = z.object({
+  email: z.string().min(1, "L'adresse email est obligatoire.").email("Format d'email invalide."),
+  password: z.string().min(6, "Le mot de passe doit contenir au moins 6 caractères."),
+});
+
+type Values = z.infer<typeof schema>;
+
+const DEMOS = [
+  { email: "demo@marketlab.tn", password: "demo1234", role: "Démo instantanée" },
+  { email: "seller@esprit.tn", password: "password123", role: "Vendeur" },
+  { email: "beginner@esprit.tn", password: "password123", role: "Débutant" },
+  { email: "admin@esprit.tn", password: "admin123", role: "Admin" },
+];
+
+const inputClass =
+  "h-11 w-full rounded-xl border border-white/15 bg-white/[0.06] px-3.5 text-[14px] text-white placeholder:text-white/35 transition-colors focus:border-[#34d399] focus:bg-white/[0.1] focus:outline-none";
 
 export default function LoginPage() {
   const router = useRouter();
-  const toast = useToast();
-  const { initialized, isAuthenticated, keycloakSettings, loginWithKeycloak, loginWithLocalHmac, loginWithBearerToken } =
-    useAuth();
+  const { login, session, ready } = useAuth();
+  const [serverError, setServerError] = React.useState<string | null>(null);
+  const [expired, setExpired] = React.useState(false);
+  const [showPassword, setShowPassword] = React.useState(false);
 
-  const [activeTab, setActiveTab] = useState<'keycloak' | 'dev'>('keycloak');
-  const [devMode, setDevMode] = useState<'generate' | 'paste'>('generate');
-  const [busy, setBusy] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    setError,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = useForm<Values>({ defaultValues: { email: "", password: "" } });
 
-  const [kcDraft, setKcDraft] = useState<{ url?: string; realm?: string; clientId?: string }>({});
-  const kcUrl = kcDraft.url ?? keycloakSettings.url;
-  const kcRealm = kcDraft.realm ?? keycloakSettings.realm;
-  const kcClientId = kcDraft.clientId ?? keycloakSettings.clientId;
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setExpired(params.get("expired") === "1");
+  }, []);
 
-  const [email, setEmail] = useState('seller@esprit.tn');
-  const [role, setRole] = useState<UserRole>('ROLE_SELLER');
-  const [secret, setSecret] = useState('');
-  const [rawToken, setRawToken] = useState('');
+  React.useEffect(() => {
+    if (ready && session) router.replace("/app");
+  }, [ready, session, router]);
 
-  const navigateAfterLogin = () => {
-    const returnUrl =
-      typeof window !== 'undefined'
-        ? new URLSearchParams(window.location.search).get('returnUrl') || '/dashboard'
-        : '/dashboard';
-    router.replace(returnUrl.startsWith('/login') ? '/dashboard' : returnUrl);
-  };
-
-  useEffect(() => {
-    if (initialized && isAuthenticated) {
-      router.replace('/dashboard');
-    }
-  }, [initialized, isAuthenticated, router]);
-
-  const handleKeycloakSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setErrorMsg(null);
-    try {
-      await loginWithKeycloak({ url: kcUrl, realm: kcRealm, clientId: kcClientId });
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de contacter Keycloak. Utilisez le mode Dev JWT local si Keycloak est arrete.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleLocalHmacSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || secret.length < 32) {
-      setErrorMsg('Email valide et secret JWT >= 32 caracteres obligatoires.');
+  async function onSubmit(values: Values) {
+    const parsed = schema.safeParse(values);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+        if (field === "email" || field === "password") {
+          setError(field, { message: issue.message });
+        }
+      }
       return;
     }
-    setBusy(true);
-    setErrorMsg(null);
+    setServerError(null);
     try {
-      await loginWithLocalHmac(email, [role], secret);
-      toast.success('Connexion JWT locale reussie', `Connecte en tant que ${email} (${role})`);
-      navigateAfterLogin();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Echec de generation du jeton JWT');
-    } finally {
-      setBusy(false);
+      await login(parsed.data);
+    } catch (error) {
+      setServerError(messageFrom(error));
     }
-  };
-
-  const handlePasteSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!rawToken.trim()) {
-      setErrorMsg('Veuillez coller un jeton JWT Bearer.');
-      return;
-    }
-    setBusy(true);
-    setErrorMsg(null);
-    try {
-      loginWithBearerToken(rawToken);
-      toast.success('Jeton Bearer valide', 'Session Marketing Studio ouverte.');
-      navigateAfterLogin();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Jeton JWT invalide');
-    } finally {
-      setBusy(false);
-    }
-  };
+  }
 
   return (
-    <div className="login-page">
-      <div className="login-grid">
-        <section className="login-hero">
-          <div className="hero-badge">Next.js App Router &bull; Spring Cloud Gateway + Keycloak</div>
-          <h1>Tijara360 Marketing Studio</h1>
-          <p>
-            Interface Next.js dediee au microservice <strong>MARKETING-SERVICE</strong> (:8088),
-            connectee via l&apos;API Gateway (:8080) et enregistree dans Eureka (:8761).
-          </p>
-          <ul className="hero-points">
-            <li>Gestion complete des campagnes, contenus visuels et comptes sociaux</li>
-            <li>Calendrier editorial, diffusion immediate et verrouillage concurrentiel</li>
-            <li>Suivi des KPIs (reach, likes, commentaires, partages, taux d&apos;engagement)</li>
-            <li>Validation OIDC Keycloak (RS256 PKCE) et compatibilite JWT Bearer (Seller / Admin)</li>
-          </ul>
-        </section>
+    <AuthShell
+      title="Connexion"
+      description="Accédez à votre boutique, vos commandes et vos campagnes."
+      footer={
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[13px] text-white/60">Pas encore de boutique ?</p>
+          <Link
+            href="/register"
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#6ee7b7] transition-colors hover:text-white"
+          >
+            Créer un compte
+            <ArrowRight className="size-3.5" strokeWidth={2} />
+          </Link>
+        </div>
+      }
+    >
+      {expired ? (
+        <div className="mb-5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-[13px] leading-relaxed text-amber-100">
+          Votre session a expiré. Reconnectez-vous pour reprendre où vous étiez.
+        </div>
+      ) : null}
 
-        <section className="login-card card">
-          <div className="tab-bar">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <div className="space-y-2">
+          <label htmlFor="email" className="block text-[13px] font-medium text-white/85">
+            Adresse email <span className="text-[#34d399]">*</span>
+          </label>
+          <div className="relative">
+            <Mail
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-white/40"
+              strokeWidth={1.6}
+            />
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="vous@boutique.tn"
+              className={`${inputClass} pl-10`}
+              aria-invalid={Boolean(errors.email)}
+              {...register("email")}
+            />
+          </div>
+          {errors.email?.message ? (
+            <p role="alert" className="text-[12px] text-red-300">
+              {errors.email.message}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="password" className="block text-[13px] font-medium text-white/85">
+            Mot de passe <span className="text-[#34d399]">*</span>
+          </label>
+          <div className="relative">
+            <KeyRound
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-white/40"
+              strokeWidth={1.6}
+            />
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="••••••••"
+              className={`${inputClass} pl-10 pr-11`}
+              aria-invalid={Boolean(errors.password)}
+              {...register("password")}
+            />
             <button
               type="button"
-              className={`tab-btn ${activeTab === 'keycloak' ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab('keycloak');
-                setErrorMsg(null);
-              }}
+              onClick={() => setShowPassword((value) => !value)}
+              aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+              className="absolute right-2.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-white/45 transition-colors hover:bg-white/10 hover:text-white"
             >
-              Keycloak SSO (OIDC)
-            </button>
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === 'dev' ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab('dev');
-                setErrorMsg(null);
-              }}
-            >
-              Mode Dev / JWT Bearer
+              {showPassword ? (
+                <EyeOff className="size-4" strokeWidth={1.6} />
+              ) : (
+                <Eye className="size-4" strokeWidth={1.6} />
+              )}
             </button>
           </div>
-
-          {errorMsg ? (
-            <div className="banner-error" style={{ marginBottom: '1rem' }}>
-              {errorMsg}
-            </div>
+          {errors.password?.message ? (
+            <p role="alert" className="text-[12px] text-red-300">
+              {errors.password.message}
+            </p>
           ) : null}
+        </div>
 
-          {activeTab === 'keycloak' ? (
-            <form onSubmit={handleKeycloakSubmit} className="stack-form">
-              <div className="banner-info">
-                Redirige vers votre serveur Keycloak (Authorization Code + PKCE S256). Activez{' '}
-                <code>docker compose --profile keycloak up -d</code> ou saisissez les coordonnees du
-                realm du groupe.
-              </div>
-              <div className="field">
-                <label htmlFor="kc-url">URL Keycloak</label>
-                <input
-                  id="kc-url"
-                  type="url"
-                  value={kcUrl}
-                  onChange={(e) => setKcDraft((prev) => ({ ...prev, url: e.target.value }))}
-                  required
-                />
-              </div>
-              <div className="form-grid">
-                <div className="field">
-                  <label htmlFor="kc-realm">Realm</label>
-                  <input
-                    id="kc-realm"
-                    type="text"
-                    value={kcRealm}
-                    onChange={(e) => setKcDraft((prev) => ({ ...prev, realm: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="kc-client">Client ID (public PKCE)</label>
-                  <input
-                    id="kc-client"
-                    type="text"
-                    value={kcClientId}
-                    onChange={(e) => setKcDraft((prev) => ({ ...prev, clientId: e.target.value }))}
-                    required
-                  />
-                </div>
-              </div>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? 'Redirection SSO...' : 'Se connecter avec Keycloak'}
+        {serverError ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-400/35 bg-red-500/10 px-4 py-2.5 text-[12.5px] leading-relaxed text-red-200"
+          >
+            {serverError}
+          </div>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[14px] font-semibold text-[#060908] shadow-[0_10px_30px_-8px_rgba(255,255,255,0.28)] transition-all hover:bg-[#e8f5f0] disabled:opacity-55"
+        >
+          {isSubmitting ? (
+            <span
+              aria-hidden
+              className="size-4 animate-spin rounded-full border-2 border-[#060908] border-t-transparent"
+            />
+          ) : null}
+          Se connecter
+          <ArrowRight className="size-4" strokeWidth={2.1} />
+        </button>
+      </form>
+
+      <div className="mt-7 overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03]">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-[11.5px] text-white/60">
+          <span className="font-medium">Comptes d&apos;essai</span>
+          <span>Cliquer pour remplir</span>
+        </div>
+        <ul className="divide-y divide-white/[0.08]">
+          {DEMOS.map((demo) => (
+            <li key={demo.email}>
+              <button
+                type="button"
+                onClick={() => {
+                  setValue("email", demo.email, { shouldValidate: true });
+                  setValue("password", demo.password, { shouldValidate: true });
+                  setServerError(null);
+                }}
+                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-white/[0.06]"
+              >
+                <span>
+                  <span className="block text-[12.5px] font-medium text-white">{demo.email}</span>
+                  <span className="block text-[11.5px] text-white/50">{demo.password}</span>
+                </span>
+                <span className="rounded-full bg-[#008060]/30 px-2.5 py-0.5 text-[11px] font-medium text-[#6ee7b7]">
+                  {demo.role}
+                </span>
               </button>
-            </form>
-          ) : (
-            <>
-              <div className="subtab-bar">
-                <button
-                  type="button"
-                  className={`btn btn-sm ${devMode === 'generate' ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => {
-                    setDevMode('generate');
-                    setErrorMsg(null);
-                  }}
-                >
-                  Signer un JWT HS256 local
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${devMode === 'paste' ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => {
-                    setDevMode('paste');
-                    setErrorMsg(null);
-                  }}
-                >
-                  Coller un Bearer Token
-                </button>
-              </div>
-
-              {devMode === 'generate' ? (
-                <form onSubmit={handleLocalHmacSubmit} className="stack-form">
-                  <div className="presets">
-                    <span className="muted">Profils rapides :</span>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        setEmail('seller@esprit.tn');
-                        setRole('ROLE_SELLER');
-                      }}
-                    >
-                      Vendeur 1
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        setEmail('other@esprit.tn');
-                        setRole('ROLE_SELLER');
-                      }}
-                    >
-                      Vendeur 2
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        setEmail('admin@esprit.tn');
-                        setRole('ROLE_ADMIN');
-                      }}
-                    >
-                      Admin
-                    </button>
-                  </div>
-
-                  <div className="form-grid">
-                    <div className="field">
-                      <label htmlFor="dev-email">Email / Subject</label>
-                      <input
-                        id="dev-email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="dev-role">Role RBAC</label>
-                      <select
-                        id="dev-role"
-                        value={role}
-                        onChange={(e) => setRole(e.target.value as UserRole)}
-                      >
-                        <option value="ROLE_SELLER">ROLE_SELLER</option>
-                        <option value="ROLE_USER">ROLE_USER</option>
-                        <option value="ROLE_ADMIN">ROLE_ADMIN</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="field">
-                    <label htmlFor="dev-secret">
-                      JWT_SECRET (identique a marketing-service/.env, min 32 octets)
-                    </label>
-                    <input
-                      id="dev-secret"
-                      type="password"
-                      value={secret}
-                      onChange={(e) => setSecret(e.target.value)}
-                      autoComplete="off"
-                      placeholder="Collez votre JWT_SECRET local ici (non stocke dans le code)"
-                      required
-                    />
-                  </div>
-
-                  <button type="submit" className="btn btn-primary" disabled={busy}>
-                    Ouvrir la session Marketing Studio
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handlePasteSubmit} className="stack-form">
-                  <div className="field">
-                    <label htmlFor="paste-jwt">
-                      Jeton JWT Bearer (issu de Keycloak, identity-service ou Swagger)
-                    </label>
-                    <textarea
-                      id="paste-jwt"
-                      rows={5}
-                      value={rawToken}
-                      onChange={(e) => setRawToken(e.target.value)}
-                      placeholder="eyJhbGciOi..."
-                      required
-                    />
-                  </div>
-                  <button type="submit" className="btn btn-primary" disabled={busy}>
-                    Valider le jeton et entrer
-                  </button>
-                </form>
-              )}
-            </>
-          )}
-        </section>
+            </li>
+          ))}
+        </ul>
       </div>
-    </div>
+    </AuthShell>
   );
 }

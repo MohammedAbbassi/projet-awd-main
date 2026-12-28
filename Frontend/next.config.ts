@@ -1,28 +1,40 @@
-import type { NextConfig } from 'next';
+import type { NextConfig } from "next";
 
-const gatewayOrigin = process.env.NEXT_PUBLIC_GATEWAY_ORIGIN || 'http://localhost:8080';
-const marketingOrigin = process.env.MARKETING_DIRECT_ORIGIN || 'http://localhost:8088';
+const apiOrigin = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8085";
 
 const nextConfig: NextConfig = {
-  async rewrites() {
+  // Self-contained server bundle for the production Docker image.
+  output: "standalone",
+  turbopack: {
+    // Pin the workspace root: a stray package-lock.json lives above this repo.
+    root: __dirname,
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "**" },
+      { protocol: "http", hostname: "localhost" },
+    ],
+  },
+  async headers() {
     return [
       {
-        source: '/api/v1/:path*',
-        destination: `${gatewayOrigin}/api/v1/:path*`,
-      },
-      {
-        source: '/MARKETING/:path*',
-        destination: `${gatewayOrigin}/MARKETING/:path*`,
-      },
-      {
-        source: '/gateway-actuator/:path*',
-        destination: `${gatewayOrigin}/actuator/:path*`,
-      },
-      {
-        source: '/marketing-actuator/:path*',
-        destination: `${marketingOrigin}/actuator/:path*`,
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
       },
     ];
+  },
+  // The gateway is the only backend origin the browser talks to.
+  env: {
+    NEXT_PUBLIC_API_URL: apiOrigin,
   },
 };
 
