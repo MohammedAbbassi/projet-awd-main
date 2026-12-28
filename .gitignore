@@ -41,5 +41,13 @@ yarn-error.log*
 *.sln.docstates
 .DS_Store
 Thumbs.db
+
+# Runtime H2 databases
 data/
+*.mv.db
+*.trace.db
+
+# Postman Local Mode files
+.postman/
+/postman/
 

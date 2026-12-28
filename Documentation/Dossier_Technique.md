@@ -1,6 +1,6 @@
 # Dossier Technique — Plateforme SaaS All-in-One
-> **Projet AWD : Architecture Orientée Microservices**  
-> **Livrable : Validation Intermédiaire (Séance 4)**  
+> **Projet AWD : Architecture Orientée Microservices — Tijara360**  
+> **Livrable : Rendu final**  
 
 ---
 
@@ -66,7 +66,22 @@ Le projet consiste à concevoir une plateforme web SaaS tout-en-un destinée aux
 | **Analytics** | Agrégation des événements et calcul des indicateurs. | `BusinessEvent`, `SalesMetric`, `TrafficMetric`, `DashboardSnapshot` |
 | **AI Assistant** | Orchestration des demandes IA et conservation des échanges utiles. | `Conversation`, `PromptRequest`, `AIResponse`, `UsageRecord` |
 
-*(Note de périmètre : Analytics et AI Assistant peuvent être livrés dans une phase ultérieure, tout en documentant leur découpage dès maintenant.)*
+**Implémentation (état final) :** les 8 microservices sont livrés en Java 17/21 + Spring Boot, enregistrés dans Eureka (port 5000) et exposés via l'API Gateway Spring Cloud Gateway (port 8085). Chaque service possède son `Dockerfile`, son image est orchestrée par `Backend/docker-compose.yml` et son schéma logique MySQL dédié.
+
+| Service | Port | Stack | Base (schéma logique) | Communication |
+| :--- | :---: | :--- | :--- | :--- |
+| **Identity & Access** | 8082 | Spring Boot 3, Spring Security, JWT, MySQL | `identity_db` | REST + publie `UserRegistered` |
+| **Startup Builder** | 8081 | Spring Boot 3, JPA, MySQL | `startup_db` | REST + publie `ProjectCreated` |
+| **Brand Studio** | 8086 | Spring Boot 3, JPA, MySQL | `brand_db` | REST |
+| **Store Manager** | 8083 | Spring Boot 3, JPA, MySQL | `store_db` | REST + publie `ProductCreated` |
+| **Order & Inventory** | 8084 | Spring Boot 3, JPA, MySQL | `order_inventory_db` | REST + publie `OrderCreated`/`StockLow`, consomme `ProductCreated` |
+| **Marketing Studio** | 8088 | Spring Boot 3, JPA, MySQL | `marketing_db` | REST + publie `PostPublished` |
+| **Analytics** | 8089 | Spring Boot 3, JPA, MySQL, OpenFeign | `analytics_db` (serveur MySQL dédié) | REST, consomme 4 événements, OpenFeign vers Startup |
+| **AI Assistant** | 8087 | Spring Boot 3, MySQL | `ai_assistant_db` | REST |
+
+**Frontend :** application Next.js (React 19 + TypeScript) servie sur le port 3000, avec `Dockerfile` dédié (build standalone) ; elle ne communique qu'avec l'API Gateway (`GATEWAY_URL` / `NEXT_PUBLIC_API_URL`). *Écart connu : le coach recommandait Vue.js ; le frontend existant de l'équipe est conservé en Next.js pour ne pas réécrire l'application.*
+
+> **Note de périmètre :** l'AI Assistant utilise MySQL (`ai_assistant_db`) dans l'implémentation actuelle, conformément au reste de la stack, alors que la présentation mentionnait MongoDB.
 
 ---
 
@@ -83,18 +98,24 @@ Le projet consiste à concevoir une plateforme web SaaS tout-en-un destinée aux
 - **Analytics :** Projections et agrégats en lecture seule (ne remplacent pas les données sources).
 - **AI Assistant :** Conservation soumise aux règles de confidentialité et de rétention.
 
+**Implémentation :** MySQL 8 en conteneur(s) — un serveur `mysql-db` (`3308` → `3306`) crée automatiquement un schéma logique par service (`identity_db`, `startup_db`, `brand_db`, `store_db`, `order_inventory_db`, `marketing_db`, `ai_assistant_db`) via `createDatabaseIfNotExist=true`, et un serveur `analytics-db` (`3307` → `3306`) isole `analytics_db` (pas d'accès SQL croisé entre services). Les tests utilisent H2 en profil `h2`. Redis (`6379`) et RabbitMQ (`5672`, console `15672`) complètent la stack.
+
 ---
 
 ## 5. Interactions & Protocoles de Communication
 
-### 5.1 Communication Synchrone (HTTP/REST)
+### 5.1 Communication Synchrone (HTTP/REST + OpenFeign)
 Utilisée lorsqu'une réponse immédiate est requise (ex. vérifier un droit d'accès, consulter un détail produit, lancer un appel à l'assistant IA).
-- *Exemple — Enregistrement d'une commande :* `Frontend → API Gateway → Order & Inventory`. Le service vérifie les informations nécessaires auprès de `Store` si besoin, crée la commande et réserve le stock.
+- **Point d'entrée unique :** `Frontend → API Gateway (8085) → lb://<service> (Eureka)` avec Circuit Breaker Resilience4j. Le Gateway valide le JWT (HMAC-SHA256) et propage `X-User-Id` / `X-User-Roles` aux services ; les routes publiques se limitent à l'authentification, Swagger/OpenAPI et Actuator.
+- *Exemple — Enregistrement d'une commande :* `Frontend → API Gateway → Order & Inventory`. Le service crée la commande et réserve le stock, et consomme `ProductCreated` pour initialiser le stock produit.
+- **Appel inter-services (OpenFeign) :** `analytics-service → startup-builder-service` (`GET /api/projects`) pour enrichir les KPI (`TOTAL_PROJECTS`), avec fallback local si le service est indisponible.
+- **Découverte :** tous les services s'enregistrent dans Eureka (`discovery-server`, port 5000) via `lb://`.
 
-### 5.2 Communication Asynchrone (Bus d'Événements : RabbitMQ / Kafka)
-Utilisée pour diffuser un fait métier sans bloquer le service émetteur.
-- **Événements métier proposés :** `UserRegistered` • `ProjectCreated` • `BrandUpdated` • `ProductCreated` • `ProductUpdated` • `OrderCreated` • `OrderPaid` • `OrderCancelled` • `StockLow` • `CampaignScheduled` • `CampaignPublished`.
-- *Exemple — Création de compte :* `Frontend → API Gateway → Identity`. `Identity` crée le compte puis émet `UserRegistered`. `Startup` et `Marketing` peuvent initialiser leurs espaces si nécessaire.
+### 5.2 Communication Asynchrone (Bus d'Événements : RabbitMQ)
+Utilisée pour diffuser un fait métier sans bloquer le service émetteur. Exchange principal `tijara360.events` (topic durable), enveloppe commune `{eventId, type, occurredAt, payload}`.
+- **Producteurs :** Identity → `UserRegistered` (`user.registered`) • Startup Builder → `ProjectCreated` (`project.created`) • Store → `ProductCreated` (`store.product.created`) • Order & Inventory → `OrderCreated` / `StockLow` • Marketing → `PostPublished` (`tijara.events` / `marketing.post.published`).
+- **Consommateurs :** Analytics ← `UserRegistered`, `ProjectCreated`, `OrderCreated`, `PostPublished` (écoute aussi les exchanges `tijara.events` et `startup.domain.events`) • Order & Inventory ← `ProductCreated` (initialise le stock).
+- *Exemple — Création de compte :* `Frontend → API Gateway → Identity`. `Identity` crée le compte puis émet `UserRegistered` ; `Analytics` met à jour ses KPI (`TOTAL_USERS`). L'émission est désactivable par `RABBITMQ_ENABLED=false` et ne bloque jamais la transaction métier.
 
 ---
 
@@ -114,29 +135,38 @@ Toutes les API sont versionnées (`/api/v1`) et routées par l'API Gateway :
 
 | Service | Exemples d'Endpoints | Usage |
 | :--- | :--- | :--- |
-| **Identity** | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/users/me` | Créer un compte, ouvrir une session, consulter son profil |
-| **Startup** | `POST /api/v1/projects`, `GET /api/v1/projects/{id}`, `PATCH /api/v1/projects/{id}` | Créer, consulter et mettre à jour un projet |
-| **Brand** | `POST /api/v1/brands`, `GET /api/v1/brands/{id}`, `POST /api/v1/brands/{id}/assets` | Gérer une marque et ses ressources |
-| **Store** | `POST /api/v1/stores`, `POST /api/v1/products`, `GET /api/v1/stores/{id}/products` | Gérer boutique et catalogue |
-| **Order & Inventory** | `POST /api/v1/orders`, `GET /api/v1/orders/{id}`, `GET /api/v1/inventory` | Créer et suivre les commandes, consulter les stocks |
-| **Marketing** | `POST /api/v1/campaigns`, `GET /api/v1/campaigns`, `PATCH /api/v1/campaigns/{id}` | Créer et suivre des campagnes |
-| **Analytics** | `GET /api/v1/analytics/overview`, `GET /api/v1/analytics/sales` | Consulter les indicateurs agrégés |
-| **AI Assistant** | `POST /api/v1/assistant/conversations`, `POST /api/v1/assistant/messages` | Envoyer une demande à l'assistant et recevoir une réponse |
+| **Identity** | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me` | Créer un compte, ouvrir/rafraîchir une session, consulter et mettre à jour son profil |
+| **Startup** | `/api/projects`, `/api/ideas`, `/api/plans`, `/api/goals`, `/api/tasks` | Créer, consulter et mettre à jour un projet |
+| **Brand** | `/api/brands/**` (marque + assets) | Gérer une marque et ses ressources |
+| **Store** | `/stores/**`, `/products/**` | Gérer boutique et catalogue |
+| **Order & Inventory** | `/api/v1/orders`, `/inventory`, `/deliveries`, `/api/v1/stock`, `/movements` | Créer et suivre les commandes, consulter les stocks |
+| **Marketing** | `/api/v1/campaigns`, `/contents`, `/posts`, `/api/v1/publications`, `/metrics`, `/performance` | Créer et suivre des campagnes |
+| **Analytics** | `GET /analytics/dashboard`, `GET /analytics/sales`, CRUD `/reports`, CRUD `/dashboards`, CRUD `/metrics` | Consulter et gérer indicateurs, rapports asynchrones, dashboards et KPI |
+| **AI Assistant** | `/api/ai/chat`, `/api/ai/generate`, `/api/ai/**` | Envoyer une demande à l'assistant et recevoir une réponse |
+
+Les routes sont préfixées par l'URL du Gateway (`http://localhost:8085`) ; toutes exigent `Authorization: Bearer <jwt>` sauf `POST /api/v1/auth/register` et `POST /api/v1/auth/login`. Les erreurs utilisent le format RFC 9457 Problem Details. La collection Postman complète est dans [`Atelier_API_Gateway.postman_collection.json`](Atelier_API_Gateway.postman_collection.json) et Swagger agrégé est exposé par le Gateway (`/swagger-ui.html`).
 
 ---
 
 ## 8. Sécurité, Qualité & Choix Technologiques
 
-- **Sécurité :** HTTPS obligatoire, hachage sécurisé (Argon2/BCrypt), jetons JWT asymétriques RS256 courts + Refresh Tokens révocables sous Redis, contrôle RBAC strict et validation des propriétés de ressources.
-- **Stack envisagée :** Frontend responsive (React/Vue/Angular) ; Backend homogène par service (Java/Spring Boot ou Node.js/NestJS) ; PostgreSQL (bases isolées par service) + Redis (sessions/cache) + stockage objet S3 ; RabbitMQ ou Kafka ; Docker.
+- **Sécurité :** Spring Security stateless, mots de passe hachés (BCrypt), JWT signé HMAC-SHA256 (secret partagé entre Identity et Gateway, `JWT_SECRET`), validation du token dès le Gateway (edge auth, 401 RFC 9457) puis revérification dans chaque service, contrôle RBAC par rôles (`ROLE_USER`, `ROLE_SELLER`, `ROLE_ADMIN`) et validation des propriétés de ressources. Les en-têtes `X-User-Id`/`X-User-Roles` ne sont plus acceptés depuis l'extérieur : ils sont posés par le Gateway après vérification du JWT.
+- **Stack implémentée :** Frontend Next.js 15/React 19/TypeScript ; 8 microservices Java Spring Boot 3 (Maven multi-module, Java 17 ou 21) ; API Gateway Spring Cloud Gateway + Resilience4j ; Discovery Eureka ; MySQL 8 (un schéma logique par service, serveur dédié pour Analytics) + Redis + RabbitMQ ; OpenFeign ; Docker + Docker Compose (Dockerfile par service, healthchecks Actuator, frontend conteneurisé en output standalone). Tests d'intégration avec H2.
+- **Qualité :** tests d'intégration MockMvc par service (analytics : 17 tests API + 1 test de contexte ; gateway : 7 tests du filtre JWT + 1 test de contexte), builds Maven et `npm run build` vérifiés.
+- **Frontend & espaces utilisateurs :** navigation et garde de routes par rôle — **Frontoffice** (`ROLE_USER` débutant : startup, marque, assistant, lecture analytique ; `ROLE_SELLER` vendeur : boutique, campagnes, commandes, stocks, génération de rapports) et **Backoffice** (`ROLE_ADMIN` : administration des comptes via `/app/admin`, CRUD analytique complet rapports/tableaux de bord/KPI). Swagger agrégé accessible depuis le menu utilisateur, les réglages et le backoffice (`http://localhost:8085/swagger-ui.html`).
 
 ---
 
 ## 9. Organisation Git & Répartition des Responsabilités
 
-- **Workflow Git :** `main` (stable) • `develop` (intégration) • `feature/*` (fonctionnalités/services) • `fix/*` (corrections) • Pull Requests avec revue de code obligatoire.
-- **Équipe (4 Membres) :**
-  - **Membre 1 (Architecture & Identity) :** Architecture globale, Gateway, authentification et sécurité (`Identity API`, diagramme d'architecture, documentation transversale).
-  - **Membre 2 (Startup & Brand) :** Projets, étapes, marques et ressources visuelles.
-  - **Membre 3 (Store & Operations) :** Boutiques, catalogue, commandes et stocks.
-  - **Membre 4 (Marketing, Analytics & AI) :** Campagnes, indicateurs, assistant IA et événements.
+- **Workflow Git :** `main` (stable) • branches par service/thème (ex. `Analytics-Service`) • Pull Requests avec revue de code.
+- **Équipe (6 Membres) :** Ali Laouini, Louay El May, Maram Bousteni, Nour El Houda Sallemi, Aladin Sliti, Mohammed Abbassi.
+  - **Identity & Access + API Gateway :** comptes, rôles, JWT, edge auth, découverte Eureka, Swagger agrégé.
+  - **Startup Builder :** projets, idées, business plans, objectifs, tâches.
+  - **Brand Studio :** identité visuelle, palettes, logos, assets.
+  - **Store Manager :** boutiques, catégories, produits, prix.
+  - **Order & Inventory :** commandes, livraisons, stocks, mouvements.
+  - **Marketing Studio :** campagnes, contenus, publications.
+  - **Analytics :** dashboards, séries de ventes, rapports asynchrones, KPI (consommation RabbitMQ + OpenFeign).
+  - **AI Assistant :** conversations, génération de contenu, recommandations.
+  - **Frontend Next.js :** interface unique pour tous les modules.

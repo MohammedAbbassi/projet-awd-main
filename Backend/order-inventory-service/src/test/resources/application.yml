@@ -1,0 +1,35 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:test_orderinventorydb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driverClassName: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
+
+eureka:
+  client:
+    enabled: false
+
+jwt:
+  secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+
+app:
+  security:
+    enabled: true
+  rabbitmq:
+    enabled: false
+    exchange: tijara360.events
+    queues:
+      product-created: order-inventory.product-created.queue
+    routing-keys:
+      product-created: store.product.created
+      order-created: order.created
+      order-cancelled: order.cancelled
+      order-status-updated: order.status.updated
+      stock-low: inventory.stock.low
