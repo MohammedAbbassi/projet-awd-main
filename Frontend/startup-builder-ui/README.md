@@ -28,7 +28,7 @@ Créer `.env.local` à partir de `.env.example` si le Gateway n'est pas à `http
 
 ## Connexion
 
-Le frontend autonome demande un jeton JWT fourni par le service Identity de la plateforme. Le Gateway de ce stack n'expose pas de route Identity dédiée dans ce dépôt ; le jeton doit donc être obtenu depuis le flux d'authentification de la plateforme puis collé dans l'écran de connexion. Il est conservé uniquement dans le stockage local de ce navigateur.
+Le frontend autonome accepte un access token JWT émis par le realm Keycloak `tijara360`, puis l'envoie au Gateway dans `Authorization: Bearer`. Le jeton doit être obtenu via le client OIDC public `tijara360-web` (Authorization Code + PKCE) et collé dans l'écran. Cette interface utilise actuellement la saisie du jeton ; le parcours OIDC intégré au frontend reste à développer. Le jeton est conservé uniquement dans le stockage local de ce navigateur.
 
 ## Déploiement Docker Compose
 

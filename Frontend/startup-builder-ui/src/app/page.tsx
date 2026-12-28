@@ -380,7 +380,7 @@ export default function StartupBuilderPage() {
           <h1>Startup Builder</h1>
           <p className="auth-copy">Votre espace indépendant pour structurer vos projets, tester vos idées et piloter votre lancement.</p>
           <label className="field-label" htmlFor="jwt-token">Jeton d&apos;accès JWT</label>
-          <textarea id="jwt-token" className="token-input" rows={4} value={token} onChange={(event) => setToken(event.target.value)} placeholder="Collez ici le jeton fourni par le service Identity…" />
+          <textarea id="jwt-token" className="token-input" rows={4} value={token} onChange={(event) => setToken(event.target.value)} placeholder="Collez ici un access token émis par Keycloak…" />
           <button className="primary-button full" onClick={connect} disabled={loading}>
             {loading ? "Connexion…" : "Connecter mon espace"} <ArrowUpRight size={17} />
           </button>

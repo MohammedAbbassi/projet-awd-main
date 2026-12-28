@@ -1,6 +1,12 @@
 spring:
   application:
     name: api-gateway
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
 
   cloud:
     gateway:
@@ -65,12 +71,6 @@ springdoc:
         url: /analytics/v3/api-docs
       - name: Startup Builder Service
         url: /startup/v3/api-docs
-
-gateway:
-  security:
-    jwt:
-      # Shared with the Auth/Identity Service and downstream microservices.
-      secret: ${JWT_SECRET}
 
 management:
   endpoints:

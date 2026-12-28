@@ -5,6 +5,26 @@ name: tijara360
 # Analytics and Startup Builder start together by default.
 services:
 
+  # Keycloak is the single OIDC issuer for Gateway and every resource server.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    container_name: tijara360-keycloak
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?Set KEYCLOAK_ADMIN_USERNAME in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_BASE_URL:?Set KEYCLOAK_PUBLIC_BASE_URL in .env}
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - keycloak-data:/opt/keycloak/data/h2
+      - ./config/keycloak/tijara360-realm.json:/opt/keycloak/data/import/tijara360-realm.json:ro
+    networks:
+      - tijara360-net
+
   rabbitmq:
     image: rabbitmq:3.13-management
     container_name: tijara360-rabbitmq
@@ -85,7 +105,7 @@ services:
   analytics-service:
     build:
       context: .
-      dockerfile: services/analytics-service/Dockerfile
+      dockerfile: Backend/analytics-service/Dockerfile
     image: tijara360/analytics-service:1.0.0
     container_name: tijara360-analytics-service
     restart: unless-stopped
@@ -104,7 +124,8 @@ services:
       EUREKA_URL: http://eureka-server:8761/eureka/
       EUREKA_PREFER_IP: "false"
       EUREKA_INSTANCE_HOSTNAME: analytics-service
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env to match the Identity Service}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:?Set KEYCLOAK_ISSUER_URI in .env}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:?Set KEYCLOAK_REALM in .env}/protocol/openid-connect/certs
       STARTUP_SERVICE_NAME: startup-service
       GATEWAY_URL: http://localhost:8080
     depends_on:
@@ -114,6 +135,8 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
+      keycloak:
+        condition: service_started
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8087/actuator/health"]
       interval: 15s
@@ -134,12 +157,15 @@ services:
       SERVER_PORT: 8080
       EUREKA_URL: http://eureka-server:8761/eureka/
       EUREKA_INSTANCE_HOST: api-gateway
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env to match the Identity Service}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:?Set KEYCLOAK_ISSUER_URI in .env}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:?Set KEYCLOAK_REALM in .env}/protocol/openid-connect/certs
     ports:
       - "8080:8080"
     depends_on:
       eureka-server:
         condition: service_healthy
+      keycloak:
+        condition: service_started
       analytics-service:
         condition: service_healthy
       startup-service:
@@ -170,6 +196,9 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-tijara360}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-tijara360}
+      APP_SECURITY_ENABLED: "true"
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:?Set KEYCLOAK_ISSUER_URI in .env}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:?Set KEYCLOAK_REALM in .env}/protocol/openid-connect/certs
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8082/actuator/health"]
       interval: 15s
@@ -183,6 +212,8 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
+      keycloak:
+        condition: service_started
     networks:
       - tijara360-net
 
@@ -205,6 +236,25 @@ services:
         condition: service_healthy
     networks:
       - tijara360-net
+  # Independent Analytics frontend; uses the shared Gateway only.
+  analytics-frontend:
+    build:
+      context: ./Frontend/analytics-ui
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8080
+    image: tijara360-analytics-frontend:1.0.0
+    container_name: tijara360-analytics-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - "3002:3000"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - tijara360-net
 networks:
   tijara360-net:
     driver: bridge
@@ -213,3 +263,4 @@ volumes:
   rabbitmq-data:
   analytics-db-data:
   startup-db-data:
+  keycloak-data:
