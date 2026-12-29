@@ -18,9 +18,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -103,5 +107,21 @@ class ProductServiceTest {
     void getById_notFound_throwsNotFound() {
         when(productRepository.findById(404L)).thenReturn(Optional.empty());
         assertThrows(NotFoundException.class, () -> productService.getById(404L));
+    }
+
+    @Test
+    void productCreatedEvent_serializesToExpectedJsonEnvelope() {
+        Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter();
+        ProductCreatedEvent event = ProductCreatedEvent.of(42L, 7L, new BigDecimal("149.90"));
+
+        Message message = converter.toMessage(event, new MessageProperties());
+        String json = new String(message.getBody(), StandardCharsets.UTF_8);
+
+        assertTrue(json.contains("\"type\":\"ProductCreated\""));
+        assertTrue(json.contains("\"productId\":42"));
+        assertTrue(json.contains("\"storeId\":7"));
+        assertTrue(json.contains("\"price\":149.90"));
+        assertTrue(json.contains("\"eventId\""));
+        assertTrue(json.contains("\"occurredAt\""));
     }
 }
