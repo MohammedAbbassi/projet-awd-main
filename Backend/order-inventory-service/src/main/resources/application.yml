@@ -79,7 +79,7 @@ jwt:
 
 app:
   security:
-    enabled: ${JWT_SECURITY_ENABLED:true}
+    enabled: ${JWT_SECURITY_ENABLED:false}
   clients:
     store:
       url: ${STORE_SERVICE_URL:}
