@@ -50,7 +50,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "marketing.scheduler.enabled=false",
         "marketing.integrations.local-simulation-enabled=true",
         "jwt.secret=test-only-hmac-sha256-secret-key-for-tijara360-integration-tests-2026",
-        "jwt.require-configured-secret=true"
+        "jwt.require-configured-secret=true",
+        "app.security.enabled=true"
 })
 class MarketingServiceIntegrationTest {
 

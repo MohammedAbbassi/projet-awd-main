@@ -1,5 +1,6 @@
 package com.esprit.awd.marketing.security;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -9,9 +10,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class SecurityUtils {
 
+    @Value("${app.security.enabled:true}")
+    private boolean securityEnabled;
+
+    @Value("${app.security.default-user:seller@esprit.tn}")
+    private String defaultUserEmail;
+
     public String getCurrentUserEmail() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth.getName() == null || "anonymousUser".equals(auth.getName())) {
+            if (!securityEnabled) {
+                return defaultUserEmail;
+            }
             throw new AccessDeniedException("Utilisateur non authentifie");
         }
         return auth.getName();
