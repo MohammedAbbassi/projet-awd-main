@@ -175,6 +175,36 @@ async function request<T>(token: string, path: string, options: { method?: strin
   return payload as T;
 }
 
+const inflightCodeExchanges = new Map<string, Promise<{ access_token: string; id_token?: string }>>();
+
+function exchangeCodeOnce(code: string, verifier: string, redirectUri: string) {
+  const existing = inflightCodeExchanges.get(code);
+  if (existing) return existing;
+  const promise = (async () => {
+    const body = new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: KEYCLOAK_CLIENT_ID,
+      code,
+      redirect_uri: redirectUri,
+      code_verifier: verifier
+    });
+    const res = await fetch(keycloakEndpoint("token"), {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString()
+    });
+    const data = await res.json().catch(() => ({}));
+    window.sessionStorage.removeItem(PKCE_VERIFIER_KEY);
+    window.history.replaceState({}, document.title, window.location.pathname);
+    if (!res.ok || !data.access_token) {
+      throw new Error(data.error_description || data.error || "Échec de l'échange du code Keycloak.");
+    }
+    return data as { access_token: string; id_token?: string };
+  })();
+  inflightCodeExchanges.set(code, promise);
+  return promise;
+}
+
 async function loadProjectData(token: string, projectId: number) {
   const [ideas, plan, goals] = await Promise.all([
     request<Idea[]>(token, "/api/projects/" + projectId + "/ideas"),
@@ -216,27 +246,10 @@ export default function StartupBuilderPage() {
       const verifier = window.sessionStorage.getItem(PKCE_VERIFIER_KEY);
       if (code && verifier) {
         try {
-          const body = new URLSearchParams({
-            grant_type: "authorization_code",
-            client_id: KEYCLOAK_CLIENT_ID,
-            code,
-            redirect_uri: window.location.origin + window.location.pathname,
-            code_verifier: verifier
-          });
-          const res = await fetch(keycloakEndpoint("token"), {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: body.toString()
-          });
-          const data = await res.json().catch(() => ({}));
-          window.sessionStorage.removeItem(PKCE_VERIFIER_KEY);
-          window.history.replaceState({}, document.title, window.location.pathname);
-          if (!res.ok || !data.access_token) {
-            throw new Error(data.error_description || data.error || "Échec de l'échange du code Keycloak.");
-          }
-          if (cancelled) return;
+          const data = await exchangeCodeOnce(code, verifier, window.location.origin + window.location.pathname);
           window.localStorage.setItem(TOKEN_KEY, data.access_token);
           if (data.id_token) window.localStorage.setItem(ID_TOKEN_KEY, data.id_token);
+          if (cancelled) return;
           setToken(data.access_token);
           setUserLabel(decodeJwtName(data.access_token));
           setAuthenticated(true);
