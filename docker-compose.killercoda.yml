@@ -1,0 +1,121 @@
+name: startup-builder
+
+# KillerCoda / Docker Hub deployment compose (Ch. 9 Atelier 9).
+# Replace <DOCKERHUB_USER> after running: docker compose build && docker compose push
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: ["start-dev", "--import-realm"]
+    restart: unless-stopped
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?Set KEYCLOAK_ADMIN_USERNAME in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+    ports:
+      - "8180:8080"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./config/keycloak/startup-builder-realm.json:/opt/keycloak/data/import/startup-builder-realm.json:ro
+    networks:
+      - startup-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-startup}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}
+    ports:
+      - "15673:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - startup-net
+
+  startup-db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: startup_builder_db
+      MYSQL_USER: ${MYSQL_USER:-startup_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+    volumes:
+      - startup-db-data:/var/lib/mysql
+    networks:
+      - startup-net
+
+  eureka-server:
+    image: ${DOCKERHUB_USER:-startup-builder}/eureka-server:1.0.0
+    restart: unless-stopped
+    ports:
+      - "8761:8761"
+    networks:
+      - startup-net
+
+  startup-builder-service:
+    image: ${DOCKERHUB_USER:-startup-builder}/startup-builder-service:1.0.0
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8081
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      SPRING_DATASOURCE_URL: jdbc:mysql://startup-db:3306/startup_builder_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_DRIVER: com.mysql.cj.jdbc.Driver
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-startup_app}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_H2_CONSOLE_ENABLED: "false"
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-startup}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}
+      APP_SECURITY_ENABLED: "true"
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/startup-builder}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-startup-builder}/protocol/openid-connect/certs
+    depends_on:
+      - eureka-server
+      - startup-db
+      - rabbitmq
+      - keycloak
+    networks:
+      - startup-net
+
+  api-gateway:
+    image: ${DOCKERHUB_USER:-startup-builder}/api-gateway:1.0.0
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 5000
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/startup-builder}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-startup-builder}/protocol/openid-connect/certs
+    ports:
+      - "5000:5000"
+    depends_on:
+      - eureka-server
+      - startup-builder-service
+      - keycloak
+    networks:
+      - startup-net
+
+  startup-builder-frontend:
+    image: ${DOCKERHUB_USER:-startup-builder}/startup-builder-frontend:1.0.0
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    depends_on:
+      - api-gateway
+      - keycloak
+    networks:
+      - startup-net
+
+networks:
+  startup-net:
+    driver: bridge
+
+volumes:
+  keycloak-data:
+  rabbitmq-data:
+  startup-db-data:

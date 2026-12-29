@@ -12,5 +12,5 @@ RUN apt-get update \
     && useradd --system --uid 10001 --create-home spring
 COPY --from=build --chown=spring:spring /workspace/target/startup-api-gateway-1.0.0.jar /app/app.jar
 USER spring
-EXPOSE 8080
+EXPOSE 5000
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

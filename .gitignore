@@ -51,6 +51,8 @@ Thumbs.db
 /data/*.mv.db
 /data/*.trace.db
 /data/health-down.flag
+Backend/*/data/
+Frontend/*-backup/
 
 # Local configuration backups and editor backups
 .backup-docker-*/

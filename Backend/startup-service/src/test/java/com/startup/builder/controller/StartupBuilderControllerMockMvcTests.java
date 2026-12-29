@@ -1,7 +1,10 @@
 package com.startup.builder.controller;
 
 import com.startup.builder.dto.CreateProjectRequest;
+import com.startup.builder.dto.GoalResponse;
+import com.startup.builder.dto.IdeaResponse;
 import com.startup.builder.dto.ProjectResponse;
+import com.startup.builder.dto.TaskResponse;
 import com.startup.builder.dto.UpdateProjectRequest;
 import com.startup.builder.exception.ResourceNotFoundException;
 import com.startup.builder.service.StartupBuilderService;
@@ -101,5 +104,35 @@ class StartupBuilderControllerMockMvcTests {
                 .andExpect(jsonPath("$.title").value("Resource not found"))
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.detail").value("StartupProject with id 404 not found"));
+    }
+
+    @Test
+    void getIdeaByIdReturnsIdea() throws Exception {
+        IdeaResponse idea = new IdeaResponse(11L, "EV Bike Fleet", "Last-mile delivery", "SMBs", "High fuel cost", 7L);
+        when(service.idea(11L)).thenReturn(idea);
+        mockMvc.perform(get("/api/ideas/11"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(11))
+                .andExpect(jsonPath("$.title").value("EV Bike Fleet"));
+    }
+
+    @Test
+    void getGoalByIdReturnsGoal() throws Exception {
+        GoalResponse goal = new GoalResponse(21L, "Launch MVP", "Beta release", null, "TODO", 7L);
+        when(service.goal(21L)).thenReturn(goal);
+        mockMvc.perform(get("/api/goals/21"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(21))
+                .andExpect(jsonPath("$.title").value("Launch MVP"));
+    }
+
+    @Test
+    void getTaskByIdReturnsTask() throws Exception {
+        TaskResponse task = new TaskResponse(31L, "Build landing page", "Next.js page", null, "IN_PROGRESS", 21L);
+        when(service.task(31L)).thenReturn(task);
+        mockMvc.perform(get("/api/tasks/31"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(31))
+                .andExpect(jsonPath("$.title").value("Build landing page"));
     }
 }

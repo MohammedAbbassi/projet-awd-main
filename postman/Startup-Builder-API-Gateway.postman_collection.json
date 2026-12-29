@@ -1,212 +1,207 @@
-{
+﻿{
   "info": {
-    "_postman_id": "a6e9e8a0-38e4-4e2c-9a65-1fcbf4d91b50",
-    "name": "Startup Builder - API Gateway",
-    "description": "Collection de vérification du microservice Startup Builder via Eureka et l'API Gateway. Variables: baseUrl=http://localhost:8080, projectId=1. Les requêtes PUT/DELETE sont manuelles et doivent utiliser un identifiant de test.",
+    "name": "Startup Builder API Gateway (4SSA10)",
+    "description": "Collection Postman complète pour Startup Builder via API Gateway (http://localhost:5000) avec authentification Keycloak (http://localhost:8180). Exécuter d'abord une requête du dossier '0. Auth Keycloak' pour remplir automatiquement {{jwt_token}}.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:8080"
-    },
-    {
-      "key": "projectId",
-      "value": "1"
-    }
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "keycloakUrl", "value": "http://localhost:8180" },
+    { "key": "realm", "value": "startup-builder" },
+    { "key": "jwt_token", "value": "" },
+    { "key": "projectId", "value": "1" },
+    { "key": "ideaId", "value": "1" },
+    { "key": "goalId", "value": "1" },
+    { "key": "taskId", "value": "1" }
   ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{jwt_token}}", "type": "string" }]
+  },
   "item": [
     {
-      "name": "Projects",
+      "name": "0. Auth Keycloak",
       "item": [
         {
-          "name": "GET - List projects",
+          "name": "Get Token - Admin (Password Grant)",
+          "event": [{ "listen": "test", "script": { "exec": ["const data = pm.response.json();", "if (data.access_token) pm.collectionVariables.set('jwt_token', data.access_token);"], "type": "text/javascript" } }],
           "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/STARTUP-BUILDER/projects"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Response is JSON', () => pm.response.to.be.json);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "GET - Get project by ID",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/STARTUP-BUILDER/projects/{{projectId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST - Create test project",
-          "request": {
+            "auth": { "type": "noauth" },
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"ownerId\": 1,\n  \"name\": \"Postman Test Project\",\n  \"description\": \"Temporary project created for API Gateway verification\",\n  \"category\": \"Testing\",\n  \"status\": \"PLANNING\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "startup-builder-web" },
+                { "key": "username", "value": "admin" },
+                { "key": "password", "value": "admin123" }
+              ]
             },
-            "url": "{{baseUrl}}/STARTUP-BUILDER/projects"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 201 Created', () => pm.response.to.have.status(201));",
-                  "if (pm.response.code === 201) { const data = pm.response.json(); if (data.id) pm.collectionVariables.set('projectId', data.id); }"
-                ]
-              }
-            }
-          ]
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
         },
         {
-          "name": "PUT - Update project (use a disposable test ID)",
+          "name": "Get Token - User (Password Grant)",
+          "event": [{ "listen": "test", "script": { "exec": ["const data = pm.response.json();", "if (data.access_token) pm.collectionVariables.set('jwt_token', data.access_token);"], "type": "text/javascript" } }],
           "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"ownerId\": 1,\n  \"name\": \"Postman Test Project Updated\",\n  \"description\": \"Updated by the Postman collection\",\n  \"category\": \"Testing\",\n  \"status\": \"ACTIVE\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "startup-builder-web" },
+                { "key": "username", "value": "user" },
+                { "key": "password", "value": "user123" }
+              ]
             },
-            "url": "{{baseUrl}}/STARTUP-BUILDER/projects/{{projectId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
         },
         {
-          "name": "DELETE - Delete disposable test project",
+          "name": "Get Token - Gateway (Client Credentials)",
+          "event": [{ "listen": "test", "script": { "exec": ["const data = pm.response.json();", "if (data.access_token) pm.collectionVariables.set('jwt_token', data.access_token);"], "type": "text/javascript" } }],
           "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{baseUrl}}/STARTUP-BUILDER/projects/{{projectId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 204 No Content', () => pm.response.to.have.status(204));"
-                ]
-              }
-            }
-          ]
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "client_credentials" },
+                { "key": "client_id", "value": "gateway" },
+                { "key": "client_secret", "value": "gateway-dev-secret-change-in-prod" }
+              ]
+            },
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
         }
       ]
     },
     {
-      "name": "Actuator (direct microservice)",
+      "name": "1. Projects CRUD",
       "item": [
+        { "name": "List Projects", "request": { "method": "GET", "url": "{{baseUrl}}/api/projects" } },
         {
-          "name": "GET - /actuator/health",
+          "name": "Create Project",
+          "event": [{ "listen": "test", "script": { "exec": ["const data = pm.response.json();", "if (data.id) pm.collectionVariables.set('projectId', String(data.id));"], "type": "text/javascript" } }],
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "http://localhost:8085/actuator/health"
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"ownerId\": 1,\n  \"name\": \"EcoDelivery\",\n  \"description\": \"Plateforme de livraison verte\",\n  \"category\": \"GreenTech\",\n  \"status\": \"PLANNING\"\n}" },
+            "url": "{{baseUrl}}/api/projects"
+          }
+        },
+        { "name": "Get Project by ID", "request": { "method": "GET", "url": "{{baseUrl}}/api/projects/{{projectId}}" } },
+        {
+          "name": "Update Project",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"ownerId\": 1,\n  \"name\": \"EcoDelivery v2\",\n  \"description\": \"Version mise à jour\",\n  \"category\": \"GreenTech\",\n  \"status\": \"ACTIVE\"\n}" },
+            "url": "{{baseUrl}}/api/projects/{{projectId}}"
+          }
+        },
+        { "name": "Delete Project", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/projects/{{projectId}}" } }
+      ]
+    },
+    {
+      "name": "2. Ideas CRUD",
+      "item": [
+        { "name": "List Ideas", "request": { "method": "GET", "url": "{{baseUrl}}/api/projects/{{projectId}}/ideas" } },
+        {
+          "name": "Create Idea",
+          "event": [{ "listen": "test", "script": { "exec": ["const data = pm.response.json();", "if (data.id) pm.collectionVariables.set('ideaId', String(data.id));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Flotte e-bike\",\n  \"targetMarket\": \"Tunis\",\n  \"problemSolved\": \"Embouteillages et CO2\",\n  \"description\": \"Livraison urbaine propre\"\n}" },
+            "url": "{{baseUrl}}/api/projects/{{projectId}}/ideas"
+          }
+        },
+        { "name": "Get Idea by ID", "request": { "method": "GET", "url": "{{baseUrl}}/api/ideas/{{ideaId}}" } },
+        {
+          "name": "Update Idea",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Flotte e-bike v2\",\n  \"targetMarket\": \"Grand Tunis\",\n  \"problemSolved\": \"Coûts carburant\",\n  \"description\": \"Livraison express\"\n}" },
+            "url": "{{baseUrl}}/api/ideas/{{ideaId}}"
+          }
+        },
+        { "name": "Delete Idea", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/ideas/{{ideaId}}" } }
+      ]
+    },
+    {
+      "name": "3. Business Plan CRUD",
+      "item": [
+        { "name": "Get Plan", "request": { "method": "GET", "url": "{{baseUrl}}/api/projects/{{projectId}}/plan" } },
+        {
+          "name": "Create Plan",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"objectives\": \"Lancer le MVP\",\n  \"targetAudience\": \"PME locales\",\n  \"revenueModel\": \"Abonnement mensuel\",\n  \"estimatedBudget\": 15000\n}" },
+            "url": "{{baseUrl}}/api/projects/{{projectId}}/plan"
           }
         },
         {
-          "name": "GET - /actuator/info",
+          "name": "Update Plan",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "http://localhost:8085/actuator/info"
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"objectives\": \"Étendre à 3 villes\",\n  \"targetAudience\": \"PME et e-commerce\",\n  \"revenueModel\": \"Abonnement + commission\",\n  \"estimatedBudget\": 30000\n}" },
+            "url": "{{baseUrl}}/api/projects/{{projectId}}/plan"
           }
         },
+        { "name": "Delete Plan", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/projects/{{projectId}}/plan" } }
+      ]
+    },
+    {
+      "name": "4. Goals & Tasks CRUD",
+      "item": [
+        { "name": "List Goals", "request": { "method": "GET", "url": "{{baseUrl}}/api/projects/{{projectId}}/goals" } },
         {
-          "name": "GET - /actuator/metrics",
+          "name": "Create Goal",
+          "event": [{ "listen": "test", "script": { "exec": ["const data = pm.response.json();", "if (data.id) pm.collectionVariables.set('goalId', String(data.id));"], "type": "text/javascript" } }],
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "http://localhost:8085/actuator/metrics"
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Lancer Beta\",\n  \"description\": \"Premiers clients pilotes\",\n  \"deadline\": \"2027-06-01\",\n  \"status\": \"TODO\"\n}" },
+            "url": "{{baseUrl}}/api/projects/{{projectId}}/goals"
           }
         },
+        { "name": "Get Goal by ID", "request": { "method": "GET", "url": "{{baseUrl}}/api/goals/{{goalId}}" } },
+        { "name": "Complete Goal", "request": { "method": "PATCH", "url": "{{baseUrl}}/api/goals/{{goalId}}/complete" } },
+        { "name": "Delete Goal", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/goals/{{goalId}}" } },
+        { "name": "List Tasks", "request": { "method": "GET", "url": "{{baseUrl}}/api/goals/{{goalId}}/tasks" } },
         {
-          "name": "GET - /actuator/metrics/jvm.memory.used",
+          "name": "Create Task",
+          "event": [{ "listen": "test", "script": { "exec": ["const data = pm.response.json();", "if (data.id) pm.collectionVariables.set('taskId', String(data.id));"], "type": "text/javascript" } }],
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "http://localhost:8085/actuator/metrics/jvm.memory.used"
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Développer l'interface\",\n  \"description\": \"Next.js + Keycloak PKCE\",\n  \"dueDate\": \"2027-05-01\",\n  \"status\": \"TODO\"\n}" },
+            "url": "{{baseUrl}}/api/goals/{{goalId}}/tasks"
           }
         },
-        {
-          "name": "GET - /actuator/metrics/http.server.requests",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "http://localhost:8085/actuator/metrics/http.server.requests"
-          }
-        },
-        {
-          "name": "GET - /actuator/loggers",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "http://localhost:8085/actuator/loggers"
-          }
-        }
+        { "name": "Get Task by ID", "request": { "method": "GET", "url": "{{baseUrl}}/api/tasks/{{taskId}}" } },
+        { "name": "Complete Task", "request": { "method": "PATCH", "url": "{{baseUrl}}/api/tasks/{{taskId}}/complete" } },
+        { "name": "Delete Task", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/tasks/{{taskId}}" } }
+      ]
+    },
+    {
+      "name": "5. Observability & Gateway",
+      "item": [
+        { "name": "Gateway Health", "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/actuator/health" } },
+        { "name": "Gateway Info", "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/actuator/info" } },
+        { "name": "Gateway Metrics", "request": { "method": "GET", "url": "{{baseUrl}}/actuator/metrics" } },
+        { "name": "Gateway Loggers", "request": { "method": "GET", "url": "{{baseUrl}}/actuator/loggers" } },
+        { "name": "Gateway Routes", "request": { "method": "GET", "url": "{{baseUrl}}/actuator/gateway/routes" } },
+        { "name": "Prefix Route (/STARTUP-BUILDER/projects)", "request": { "method": "GET", "url": "{{baseUrl}}/STARTUP-BUILDER/projects" } },
+        { "name": "Swagger UI", "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/swagger-ui.html" } }
       ]
     }
   ]
