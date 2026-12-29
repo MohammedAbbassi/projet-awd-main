@@ -34,4 +34,44 @@ class SocialIntegrationBoundaryTest {
         assertNotNull(publication.getLastAttemptAt());
         assertNotNull(publication.getFailureReason());
     }
+
+    @Test
+    void shouldNotFabricateExternalPostIdWhenPlatformFlagIsEnabledWithoutRealClient() {
+        ConfiguredSocialIntegrationClient client = new ConfiguredSocialIntegrationClient();
+        ReflectionTestUtils.setField(client, "localSimulationEnabled", false);
+        ReflectionTestUtils.setField(client, "instagramConfigured", true);
+
+        SocialAccount account = new SocialAccount();
+        account.setPlatform(SocialPlatform.INSTAGRAM);
+        account.setAccountName("Tijara360");
+
+        ScheduledPublication publication = new ScheduledPublication();
+        publication.setSocialAccount(account);
+
+        SocialMediaIntegrationClient.DispatchResult result = client.publish(publication);
+        assertFalse(result.success());
+        assertFalse(result.simulated());
+        assertNull(result.externalPostId());
+        assertTrue(result.message().contains("INSTAGRAM"));
+    }
+
+    @Test
+    void shouldExplicitlyMarkSimulatedResultWhenLocalSimulationEnabled() {
+        ConfiguredSocialIntegrationClient client = new ConfiguredSocialIntegrationClient();
+        ReflectionTestUtils.setField(client, "localSimulationEnabled", true);
+        ReflectionTestUtils.setField(client, "instagramConfigured", false);
+
+        SocialAccount account = new SocialAccount();
+        account.setPlatform(SocialPlatform.INSTAGRAM);
+        account.setAccountName("Tijara360");
+
+        ScheduledPublication publication = new ScheduledPublication();
+        publication.setSocialAccount(account);
+
+        SocialMediaIntegrationClient.DispatchResult result = client.publish(publication);
+        assertTrue(result.success());
+        assertTrue(result.simulated());
+        assertNotNull(result.externalPostId());
+        assertTrue(result.externalPostId().startsWith("sim-instagram-"));
+    }
 }

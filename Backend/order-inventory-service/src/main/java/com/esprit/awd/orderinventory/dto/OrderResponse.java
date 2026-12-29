@@ -16,6 +16,7 @@ public class OrderResponse {
     private String customerEmail;
     private String customerPhone;
     private LocalDateTime orderDate;
+    private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private BigDecimal total;
     private OrderStatus status;
@@ -85,6 +86,14 @@ public class OrderResponse {
 
     public void setOrderDate(LocalDateTime orderDate) {
         this.orderDate = orderDate;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 
     public LocalDateTime getUpdatedAt() {

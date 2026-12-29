@@ -35,6 +35,9 @@ public class OrderItem {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal unitPrice;
 
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal subtotal = BigDecimal.ZERO;
+
     public OrderItem() {
     }
 
@@ -44,13 +47,22 @@ public class OrderItem {
         this.productName = productName;
         this.quantity = quantity;
         this.unitPrice = unitPrice;
+        this.subtotal = calculateSubtotal();
+    }
+
+    @PrePersist
+    @PreUpdate
+    protected void syncSubtotal() {
+        this.subtotal = calculateSubtotal();
     }
 
     public BigDecimal calculateSubtotal() {
         if (unitPrice == null || quantity == null) {
+            this.subtotal = BigDecimal.ZERO;
             return BigDecimal.ZERO;
         }
-        return unitPrice.multiply(BigDecimal.valueOf(quantity));
+        this.subtotal = unitPrice.multiply(BigDecimal.valueOf(quantity));
+        return this.subtotal;
     }
 
     public void updateQuantity(Integer newQuantity) {
@@ -58,6 +70,7 @@ public class OrderItem {
             throw new IllegalArgumentException("La quantite doit etre strictement positive");
         }
         this.quantity = newQuantity;
+        calculateSubtotal();
     }
 
     public boolean checkInventoryAvailability(int requestedQuantity) {
@@ -109,6 +122,7 @@ public class OrderItem {
 
     public void setQuantity(Integer quantity) {
         this.quantity = quantity;
+        calculateSubtotal();
     }
 
     public BigDecimal getUnitPrice() {
@@ -117,5 +131,14 @@ public class OrderItem {
 
     public void setUnitPrice(BigDecimal unitPrice) {
         this.unitPrice = unitPrice;
+        calculateSubtotal();
+    }
+
+    public BigDecimal getSubtotal() {
+        return subtotal;
+    }
+
+    public void setSubtotal(BigDecimal subtotal) {
+        this.subtotal = subtotal;
     }
 }

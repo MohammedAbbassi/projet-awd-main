@@ -1,4 +1,4 @@
-package com.esprit.awd.marketing.security;
+package com.tijara360.store.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -27,21 +27,31 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        String authHeader = request.getHeader("Authorization");
+        final String authHeader = request.getHeader("Authorization");
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String token = authHeader.substring(7).trim();
-        if (!token.isEmpty() && SecurityContextHolder.getContext().getAuthentication() == null && jwtService.isTokenValid(token)) {
-            String email = jwtService.extractEmail(token);
-            List<SimpleGrantedAuthority> authorities = jwtService.extractRoles(token).stream()
-                    .map(SimpleGrantedAuthority::new)
-                    .toList();
-            UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(email, null, authorities);
-            auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-            SecurityContextHolder.getContext().setAuthentication(auth);
+        final String jwt = authHeader.substring(7).trim();
+        try {
+            String userId = jwtService.extractUserId(jwt);
+            if (userId != null
+                    && !jwtService.isTokenExpired(jwt)
+                    && !jwtService.isRefreshToken(jwt)
+                    && SecurityContextHolder.getContext().getAuthentication() == null) {
+                List<SimpleGrantedAuthority> authorities = jwtService.extractRoles(jwt)
+                        .stream()
+                        .map(SimpleGrantedAuthority::new)
+                        .toList();
+
+                UsernamePasswordAuthenticationToken authToken =
+                        new UsernamePasswordAuthenticationToken(userId, null, authorities);
+                authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(authToken);
+            }
+        } catch (Exception ignored) {
+            // Token invalide ou expiré : l'AuthenticationEntryPoint renverra 401
         }
 
         filterChain.doFilter(request, response);

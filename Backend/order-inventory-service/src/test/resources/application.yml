@@ -22,13 +22,19 @@ jwt:
 app:
   security:
     enabled: true
+  clients:
+    store:
+      validation-enabled: false
   rabbitmq:
     enabled: false
     exchange: tijara360.events
+    dlx: tijara360.events.dlx
     queues:
       product-created: order-inventory.product-created.queue
+      product-created-dlq: order-inventory.product-created.dlq
     routing-keys:
       product-created: store.product.created
+      product-created-dlq: store.product.created.dlq
       order-created: order.created
       order-cancelled: order.cancelled
       order-status-updated: order.status.updated

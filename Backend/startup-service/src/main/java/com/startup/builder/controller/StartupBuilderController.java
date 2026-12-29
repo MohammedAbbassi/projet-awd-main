@@ -102,6 +102,16 @@ public class StartupBuilderController {
         return service.ideas(id);
     }
 
+    @GetMapping("/ideas/{id}")
+    @Operation(summary = "Get a business idea by id")
+    @ApiResponse(responseCode = "200", description = "Idea found")
+    @ApiResponse(responseCode = "404", description = "Idea not found",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public IdeaResponse idea(
+            @Parameter(description = "Idea id", example = "1") @PathVariable Long id) {
+        return service.idea(id);
+    }
+
     @PostMapping("/projects/{id}/ideas")
     @Operation(summary = "Add a business idea to a project")
     @ApiResponse(responseCode = "201", description = "Idea created")
@@ -202,6 +212,16 @@ public class StartupBuilderController {
         return service.goals(id);
     }
 
+    @GetMapping("/goals/{id}")
+    @Operation(summary = "Get a project goal by id")
+    @ApiResponse(responseCode = "200", description = "Goal found")
+    @ApiResponse(responseCode = "404", description = "Goal not found",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public GoalResponse goal(
+            @Parameter(description = "Goal id", example = "1") @PathVariable Long id) {
+        return service.goal(id);
+    }
+
     @PostMapping("/projects/{id}/goals")
     @Operation(summary = "Add a goal to a project")
     @ApiResponse(responseCode = "201", description = "Goal created")
@@ -260,6 +280,16 @@ public class StartupBuilderController {
     public List<TaskResponse> tasks(
             @Parameter(description = "Goal id", example = "1") @PathVariable Long id) {
         return service.tasks(id);
+    }
+
+    @GetMapping("/tasks/{id}")
+    @Operation(summary = "Get a project task by id")
+    @ApiResponse(responseCode = "200", description = "Task found")
+    @ApiResponse(responseCode = "404", description = "Task not found",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public TaskResponse task(
+            @Parameter(description = "Task id", example = "1") @PathVariable Long id) {
+        return service.task(id);
     }
 
     @PostMapping("/goals/{id}/tasks")

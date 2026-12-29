@@ -1,9 +1,6 @@
 package com.esprit.awd.orderinventory.controller;
 
-import com.esprit.awd.orderinventory.dto.DeliveryRequest;
-import com.esprit.awd.orderinventory.dto.DeliveryResponse;
-import com.esprit.awd.orderinventory.dto.PagedResponse;
-import com.esprit.awd.orderinventory.dto.UpdateDeliveryStatusRequest;
+import com.esprit.awd.orderinventory.dto.*;
 import com.esprit.awd.orderinventory.model.DeliveryStatus;
 import com.esprit.awd.orderinventory.service.DeliveryService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -26,6 +23,18 @@ public class DeliveryController {
         this.deliveryService = deliveryService;
     }
 
+    @PostMapping("/deliveries")
+    @Operation(summary = "Creer une livraison (via orderId dans le corps de requete)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Livraison creee"),
+            @ApiResponse(responseCode = "404", description = "Commande introuvable"),
+            @ApiResponse(responseCode = "409", description = "Livraison deja existante ou commande annulee")
+    })
+    public ResponseEntity<DeliveryResponse> createDeliveryFromBody(@Valid @RequestBody CreateDeliveryRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(deliveryService.createDelivery(request.getOrderId(), request));
+    }
+
     @PostMapping("/orders/{orderId}/delivery")
     @Operation(summary = "Creer une livraison pour une commande")
     @ApiResponses({
@@ -41,6 +50,12 @@ public class DeliveryController {
     @GetMapping("/orders/{orderId}/delivery")
     @Operation(summary = "Consulter la livraison d'une commande")
     public ResponseEntity<DeliveryResponse> getDeliveryByOrder(@PathVariable Long orderId) {
+        return ResponseEntity.ok(deliveryService.getByOrderId(orderId));
+    }
+
+    @GetMapping("/deliveries/order/{orderId}")
+    @Operation(summary = "Consulter la livraison associee a une commande")
+    public ResponseEntity<DeliveryResponse> getDeliveryByOrderAlias(@PathVariable Long orderId) {
         return ResponseEntity.ok(deliveryService.getByOrderId(orderId));
     }
 

@@ -11,6 +11,7 @@ import com.esprit.awd.orderinventory.model.MovementType;
 import com.esprit.awd.orderinventory.model.StockMovement;
 import com.esprit.awd.orderinventory.repository.InventoryRepository;
 import com.esprit.awd.orderinventory.repository.StockMovementRepository;
+import com.esprit.awd.orderinventory.security.StoreAuthorizationService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,19 +28,23 @@ public class InventoryService {
     private final StockMovementRepository stockMovementRepository;
     private final OrderEventPublisher eventPublisher;
     private final OrderInventoryMapper mapper;
+    private final StoreAuthorizationService authorizationService;
 
     public InventoryService(InventoryRepository inventoryRepository,
                             StockMovementRepository stockMovementRepository,
                             OrderEventPublisher eventPublisher,
-                            OrderInventoryMapper mapper) {
+                            OrderInventoryMapper mapper,
+                            StoreAuthorizationService authorizationService) {
         this.inventoryRepository = inventoryRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.eventPublisher = eventPublisher;
         this.mapper = mapper;
+        this.authorizationService = authorizationService;
     }
 
     @Transactional
     public InventoryResponse createInventory(CreateInventoryRequest request) {
+        authorizationService.verifyStoreManagementAccess(request.getStoreId());
         if (inventoryRepository.existsByProductId(request.getProductId())) {
             throw new DuplicateResourceException("Un stock existe deja pour le produit " + request.getProductId());
         }
@@ -102,6 +107,9 @@ public class InventoryService {
 
     @Transactional(readOnly = true)
     public PagedResponse<InventoryResponse> getInventory(Long storeId, int page, int size) {
+        if (storeId != null) {
+            authorizationService.verifyStoreAccess(storeId);
+        }
         Pageable pageable = PageRequest.of(page, size, Sort.by("id").ascending());
         Page<Inventory> result = (storeId != null)
                 ? inventoryRepository.findByStoreId(storeId, pageable)
@@ -110,8 +118,16 @@ public class InventoryService {
     }
 
     @Transactional(readOnly = true)
+    public InventoryResponse getById(Long inventoryId) {
+        Inventory inventory = findByIdOrThrow(inventoryId);
+        authorizationService.verifyStoreAccess(inventory.getStoreId());
+        return mapper.toInventoryResponse(inventory);
+    }
+
+    @Transactional(readOnly = true)
     public InventoryResponse getByProductId(Long productId) {
         Inventory inventory = findInventoryOrThrow(productId);
+        authorizationService.verifyStoreAccess(inventory.getStoreId());
         return mapper.toInventoryResponse(inventory);
     }
 
@@ -121,6 +137,7 @@ public class InventoryService {
             throw new IllegalArgumentException("La quantite demandee doit etre strictement positive");
         }
         Inventory inventory = findInventoryOrThrow(productId);
+        authorizationService.verifyStoreAccess(inventory.getStoreId());
         return new StockAvailabilityResponse(
                 inventory.getProductId(),
                 requestedQuantity,
@@ -133,6 +150,9 @@ public class InventoryService {
 
     @Transactional(readOnly = true)
     public List<InventoryResponse> getLowStockItems(Long storeId) {
+        if (storeId != null) {
+            authorizationService.verifyStoreAccess(storeId);
+        }
         return inventoryRepository.findLowStockItems(storeId).stream()
                 .map(mapper::toInventoryResponse)
                 .toList();
@@ -141,74 +161,63 @@ public class InventoryService {
     @Transactional
     public InventoryResponse updateStock(Long productId, UpdateStockRequest request) {
         Inventory inventory = findInventoryOrThrow(productId);
-        int previousQty = inventory.getQuantityAvailable();
-        int newQty = request.getQuantity();
+        return applyStockUpdate(inventory, request);
+    }
 
-        inventory.updateStock(newQty);
-        if (request.getMinimumQuantity() != null) {
-            inventory.setMinimumQuantity(request.getMinimumQuantity());
-        }
-        if (request.getStoreId() != null) {
-            inventory.setStoreId(request.getStoreId());
-        }
-        if (request.getUnitPrice() != null) {
-            inventory.setUnitPrice(request.getUnitPrice());
-        }
-
-        Inventory saved = inventoryRepository.save(inventory);
-        int delta = newQty - previousQty;
-        if (delta != 0) {
-            MovementType movementType = delta > 0 ? MovementType.IN : MovementType.ADJUSTMENT;
-            String reason = request.getReason() != null && !request.getReason().isBlank()
-                    ? request.getReason()
-                    : "Mise a jour manuelle du stock";
-            recordAndSaveMovement(saved, movementType, Math.abs(delta), previousQty, newQty, reason, "STOCK-" + productId);
-        }
-
-        checkAndPublishLowStock(saved);
-        return mapper.toInventoryResponse(saved);
+    @Transactional
+    public InventoryResponse updateStockById(Long inventoryId, UpdateStockRequest request) {
+        Inventory inventory = findByIdOrThrow(inventoryId);
+        return applyStockUpdate(inventory, request);
     }
 
     @Transactional
     public InventoryResponse adjustStock(Long productId, AdjustStockRequest request) {
         Inventory inventory = findInventoryOrThrow(productId);
-        int previousQty = inventory.getQuantityAvailable();
-        int delta = request.getDelta();
+        return applyStockAdjustment(inventory, request);
+    }
 
-        if (delta == 0) {
-            return mapper.toInventoryResponse(inventory);
-        }
-
-        int newQty = previousQty + delta;
-        if (newQty < 0) {
-            throw new InsufficientStockException(
-                    "Stock insuffisant pour le produit " + productId + " (disponible: " + previousQty + ")"
-            );
-        }
-
-        inventory.updateStock(newQty);
-        Inventory saved = inventoryRepository.save(inventory);
-
-        MovementType type = delta > 0 ? MovementType.IN : MovementType.OUT;
-        String reason = request.getReason() != null && !request.getReason().isBlank()
-                ? request.getReason()
-                : (delta > 0 ? "Reapprovisionnement" : "Sortie de stock");
-        recordAndSaveMovement(saved, type, Math.abs(delta), previousQty, newQty, reason, request.getReferenceId());
-
-        checkAndPublishLowStock(saved);
-        return mapper.toInventoryResponse(saved);
+    @Transactional
+    public InventoryResponse adjustStockById(Long inventoryId, AdjustStockRequest request) {
+        Inventory inventory = findByIdOrThrow(inventoryId);
+        return applyStockAdjustment(inventory, request);
     }
 
     @Transactional
     public StockMovementResponse recordMovement(Long productId, RecordStockMovementRequest request) {
         Inventory inventory = findInventoryOrThrow(productId);
+        authorizationService.verifyStoreManagementAccess(inventory.getStoreId());
+
+        if (request.getReferenceId() != null && !request.getReferenceId().isBlank()
+                && stockMovementRepository.existsByInventoryIdAndMovementTypeAndReferenceId(
+                inventory.getId(), request.getMovementType(), request.getReferenceId())) {
+            throw new DuplicateResourceException(
+                    "Mouvement deja enregistre pour la reference " + request.getReferenceId()
+            );
+        }
+
         int previousQty = inventory.getQuantityAvailable();
         int qty = request.getQuantity();
         MovementType type = request.getMovementType();
 
         switch (type) {
-            case IN, RELEASE -> inventory.incrementStock(qty);
-            case OUT, RESERVATION -> {
+            case IN -> inventory.incrementStock(qty);
+            case RELEASE -> {
+                if (inventory.getQuantityReserved() != null && inventory.getQuantityReserved() >= qty) {
+                    inventory.releaseReservedQuantity(qty);
+                } else {
+                    inventory.incrementStock(qty);
+                }
+            }
+            case RESERVATION -> {
+                if (!inventory.checkAvailability(qty)) {
+                    throw new InsufficientStockException(
+                            "Stock insuffisant pour reserver le produit " + productId
+                                    + " (demande: " + qty + ", disponible: " + previousQty + ")"
+                    );
+                }
+                inventory.reserveQuantity(qty);
+            }
+            case OUT -> {
                 if (!inventory.checkAvailability(qty)) {
                     throw new InsufficientStockException(
                             "Stock insuffisant pour le produit " + productId
@@ -249,16 +258,16 @@ public class InventoryService {
         }
 
         int previousQty = inventory.getQuantityAvailable();
-        inventory.decrementStock(quantity);
+        inventory.reserveQuantity(quantity);
         Inventory saved = inventoryRepository.save(inventory);
 
         recordAndSaveMovement(
                 saved,
-                MovementType.OUT,
+                MovementType.RESERVATION,
                 quantity,
                 previousQty,
                 saved.getQuantityAvailable(),
-                "Commande " + orderNumber,
+                "Reservation commande " + orderNumber,
                 orderNumber
         );
 
@@ -267,15 +276,65 @@ public class InventoryService {
     }
 
     @Transactional
-    public void releaseForCancelledOrder(Long productId, int quantity, String orderNumber) {
-        releaseForOrderUpdate(productId, quantity, "Annulation commande " + orderNumber, orderNumber);
+    public void commitReservedForOrder(Long productId, int quantity, String orderNumber) {
+        Inventory inventory = findInventoryOrThrow(productId);
+        if (stockMovementRepository.existsByInventoryIdAndMovementTypeAndReferenceId(
+                inventory.getId(), MovementType.OUT, orderNumber)) {
+            return;
+        }
+        int currentAvailable = inventory.getQuantityAvailable();
+        if (inventory.getQuantityReserved() != null && inventory.getQuantityReserved() >= quantity) {
+            inventory.commitReservedQuantity(quantity);
+            inventoryRepository.save(inventory);
+        }
+        recordAndSaveMovement(
+                inventory,
+                MovementType.OUT,
+                quantity,
+                currentAvailable,
+                inventory.getQuantityAvailable(),
+                "Expedition commande " + orderNumber,
+                orderNumber
+        );
+    }
+
+    @Transactional
+    public void releaseForCancelledOrder(Long productId, int quantity, String orderNumber, boolean wasShipped) {
+        Inventory inventory = findInventoryOrThrow(productId);
+        String cancelRef = "CANCEL:" + orderNumber;
+        if (stockMovementRepository.existsByInventoryIdAndMovementTypeAndReferenceId(
+                inventory.getId(), MovementType.RELEASE, cancelRef)) {
+            return;
+        }
+
+        int previousQty = inventory.getQuantityAvailable();
+        if (!wasShipped && inventory.getQuantityReserved() != null && inventory.getQuantityReserved() >= quantity) {
+            inventory.releaseReservedQuantity(quantity);
+        } else {
+            inventory.incrementStock(quantity);
+        }
+        Inventory saved = inventoryRepository.save(inventory);
+
+        recordAndSaveMovement(
+                saved,
+                MovementType.RELEASE,
+                quantity,
+                previousQty,
+                saved.getQuantityAvailable(),
+                "Annulation commande " + orderNumber,
+                cancelRef
+        );
     }
 
     @Transactional
     public void releaseForOrderUpdate(Long productId, int quantity, String reason, String orderNumber) {
         Inventory inventory = findInventoryOrThrow(productId);
         int previousQty = inventory.getQuantityAvailable();
-        inventory.incrementStock(quantity);
+        if (inventory.getQuantityReserved() != null && inventory.getQuantityReserved() >= quantity) {
+            inventory.releaseReservedQuantity(quantity);
+        } else {
+            inventory.incrementStock(quantity);
+        }
         Inventory saved = inventoryRepository.save(inventory);
 
         recordAndSaveMovement(
@@ -291,10 +350,21 @@ public class InventoryService {
 
     @Transactional(readOnly = true)
     public PagedResponse<StockMovementResponse> getMovementsByProduct(Long productId, int page, int size) {
-        findInventoryOrThrow(productId);
+        Inventory inventory = findInventoryOrThrow(productId);
+        authorizationService.verifyStoreAccess(inventory.getStoreId());
         Pageable pageable = PageRequest.of(page, size);
         Page<StockMovement> movements = stockMovementRepository
                 .findByInventoryProductIdOrderByMovementDateDesc(productId, pageable);
+        return PagedResponse.from(movements.map(mapper::toStockMovementResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<StockMovementResponse> getMovementsByInventoryId(Long inventoryId, int page, int size) {
+        Inventory inventory = findByIdOrThrow(inventoryId);
+        authorizationService.verifyStoreAccess(inventory.getStoreId());
+        Pageable pageable = PageRequest.of(page, size);
+        Page<StockMovement> movements = stockMovementRepository
+                .findByInventoryIdOrderByMovementDateDesc(inventoryId, pageable);
         return PagedResponse.from(movements.map(mapper::toStockMovementResponse));
     }
 
@@ -308,6 +378,71 @@ public class InventoryService {
     public Inventory findInventoryOrThrow(Long productId) {
         return inventoryRepository.findByProductId(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Stock introuvable pour le produit " + productId));
+    }
+
+    public Inventory findByIdOrThrow(Long inventoryId) {
+        return inventoryRepository.findById(inventoryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Stock introuvable : " + inventoryId));
+    }
+
+    private InventoryResponse applyStockUpdate(Inventory inventory, UpdateStockRequest request) {
+        authorizationService.verifyStoreManagementAccess(inventory.getStoreId());
+        int previousQty = inventory.getQuantityAvailable();
+        int newQty = request.getQuantity();
+
+        inventory.updateStock(newQty);
+        if (request.getMinimumQuantity() != null) {
+            inventory.setMinimumQuantity(request.getMinimumQuantity());
+        }
+        if (request.getStoreId() != null) {
+            authorizationService.verifyStoreManagementAccess(request.getStoreId());
+            inventory.setStoreId(request.getStoreId());
+        }
+        if (request.getUnitPrice() != null) {
+            inventory.setUnitPrice(request.getUnitPrice());
+        }
+
+        Inventory saved = inventoryRepository.save(inventory);
+        int delta = newQty - previousQty;
+        if (delta != 0) {
+            MovementType movementType = delta > 0 ? MovementType.IN : MovementType.ADJUSTMENT;
+            String reason = request.getReason() != null && !request.getReason().isBlank()
+                    ? request.getReason()
+                    : "Mise a jour manuelle du stock";
+            recordAndSaveMovement(saved, movementType, Math.abs(delta), previousQty, newQty, reason, "STOCK-" + saved.getProductId());
+        }
+
+        checkAndPublishLowStock(saved);
+        return mapper.toInventoryResponse(saved);
+    }
+
+    private InventoryResponse applyStockAdjustment(Inventory inventory, AdjustStockRequest request) {
+        authorizationService.verifyStoreManagementAccess(inventory.getStoreId());
+        int previousQty = inventory.getQuantityAvailable();
+        int delta = request.getDelta();
+
+        if (delta == 0) {
+            return mapper.toInventoryResponse(inventory);
+        }
+
+        int newQty = previousQty + delta;
+        if (newQty < 0) {
+            throw new InsufficientStockException(
+                    "Stock insuffisant pour le produit " + inventory.getProductId() + " (disponible: " + previousQty + ")"
+            );
+        }
+
+        inventory.updateStock(newQty);
+        Inventory saved = inventoryRepository.save(inventory);
+
+        MovementType type = delta > 0 ? MovementType.IN : MovementType.OUT;
+        String reason = request.getReason() != null && !request.getReason().isBlank()
+                ? request.getReason()
+                : (delta > 0 ? "Reapprovisionnement" : "Sortie de stock");
+        recordAndSaveMovement(saved, type, Math.abs(delta), previousQty, newQty, reason, request.getReferenceId());
+
+        checkAndPublishLowStock(saved);
+        return mapper.toInventoryResponse(saved);
     }
 
     private StockMovement recordAndSaveMovement(Inventory inventory,

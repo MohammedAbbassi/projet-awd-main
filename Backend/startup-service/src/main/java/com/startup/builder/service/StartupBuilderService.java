@@ -124,6 +124,10 @@ public class StartupBuilderService {
         return ideas.findByProjectId(projectId).stream().map(StartupBuilderMapper::toResponse).toList();
     }
 
+    public IdeaResponse idea(Long id) {
+        return StartupBuilderMapper.toResponse(requireIdea(id));
+    }
+
     @Transactional
     public IdeaResponse addIdea(Long projectId, CreateIdeaRequest request) {
         BusinessIdea idea = new BusinessIdea();
@@ -193,6 +197,10 @@ public class StartupBuilderService {
         return goals.findByProjectId(projectId).stream().map(StartupBuilderMapper::toResponse).toList();
     }
 
+    public GoalResponse goal(Long id) {
+        return StartupBuilderMapper.toResponse(requireGoal(id));
+    }
+
     @Transactional
     public GoalResponse createGoal(Long projectId, CreateGoalRequest request) {
         ProjectGoal goal = new ProjectGoal();
@@ -231,6 +239,10 @@ public class StartupBuilderService {
     public List<TaskResponse> tasks(Long goalId) {
         requireGoal(goalId);
         return tasks.findByGoalId(goalId).stream().map(StartupBuilderMapper::toResponse).toList();
+    }
+
+    public TaskResponse task(Long id) {
+        return StartupBuilderMapper.toResponse(requireTask(id));
     }
 
     @Transactional

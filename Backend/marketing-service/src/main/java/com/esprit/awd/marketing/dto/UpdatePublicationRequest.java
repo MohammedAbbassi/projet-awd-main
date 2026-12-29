@@ -1,12 +1,16 @@
 package com.esprit.awd.marketing.dto;
 
+import jakarta.validation.constraints.Positive;
+
 import java.time.LocalDateTime;
 
 public class UpdatePublicationRequest {
 
     private LocalDateTime scheduledDate;
     private LocalDateTime publishAt;
+    @Positive(message = "socialAccountId doit etre strictement positif")
     private Long socialAccountId;
+    @Positive(message = "contentId doit etre strictement positif")
     private Long contentId;
     private String caption;
 

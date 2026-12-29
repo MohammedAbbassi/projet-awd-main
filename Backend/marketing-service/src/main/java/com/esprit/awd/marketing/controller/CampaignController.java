@@ -4,6 +4,7 @@ import com.esprit.awd.marketing.dto.CampaignPatchRequest;
 import com.esprit.awd.marketing.dto.CampaignRequest;
 import com.esprit.awd.marketing.dto.CampaignResponse;
 import com.esprit.awd.marketing.dto.CampaignStatusUpdateRequest;
+import com.esprit.awd.marketing.dto.PageResponse;
 import com.esprit.awd.marketing.entity.CampaignStatus;
 import com.esprit.awd.marketing.service.CampaignService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -11,18 +12,21 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Set;
+
 @RestController
-@RequestMapping("/api/v1/campaigns")
+@RequestMapping({"/api/v1/campaigns", "/api/marketing/campaigns"})
 @Tag(name = "Campagnes Marketing", description = "Creation, consultation, mise a jour et suppression des campagnes marketing")
 public class CampaignController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id", "name", "channel", "budget", "startDate", "endDate", "status", "createdAt", "updatedAt"
+    );
 
     private final CampaignService campaignService;
 
@@ -47,7 +51,7 @@ public class CampaignController {
             @ApiResponse(responseCode = "200", description = "Liste paginee retournee"),
             @ApiResponse(responseCode = "401", description = "Non authentifie")
     })
-    public ResponseEntity<Page<CampaignResponse>> getCampaigns(
+    public ResponseEntity<PageResponse<CampaignResponse>> getCampaigns(
             @RequestParam(required = false) CampaignStatus status,
             @RequestParam(required = false) String channel,
             @RequestParam(required = false) Long storeId,
@@ -56,8 +60,7 @@ public class CampaignController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "desc") String direction) {
-        Sort sort = "asc".equalsIgnoreCase(direction) ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
-        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100), sort);
+        Pageable pageable = PaginationUtils.buildPageable(page, size, sortBy, direction, ALLOWED_SORT_FIELDS, "createdAt");
         return ResponseEntity.ok(campaignService.getCampaigns(status, channel, storeId, search, pageable));
     }
 
