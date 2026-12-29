@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="970" viewBox="0 0 1500 970" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/>
+    </marker>
+    <marker id="arrowEvent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b45309"/>
+    </marker>
+    <marker id="arrowFeign" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+
+  <rect width="1500" height="970" fill="#ffffff"/>
+
+  <text x="40" y="40" font-size="24" font-weight="700" fill="#0f172a">Tijara360 — Architecture microservices (implémentation finale)</text>
+  <text x="40" y="63" font-size="13" fill="#475569">Point d'entrée unique : API Gateway · Découverte : Eureka · Synchrone : REST + OpenFeign · Asynchrone : RabbitMQ · Données : MySQL (1 schéma par service)</text>
+
+  <!-- Clients + Frontend + Gateway -->
+  <rect x="40" y="92" width="260" height="76" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="170" y="123" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">Utilisateurs</text>
+  <text x="170" y="143" text-anchor="middle" font-size="11.5" fill="#475569">Débutant · Vendeur · Admin</text>
+
+  <rect x="380" y="92" width="480" height="76" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="620" y="120" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">Frontend Next.js (React 19) — SPA</text>
+  <text x="620" y="139" text-anchor="middle" font-size="11.5" fill="#1e40af">port 3000 · Dockerfile dédié · NEXT_PUBLIC_API_URL=http://localhost:8085</text>
+  <text x="620" y="155" text-anchor="middle" font-size="11.5" fill="#1e40af">Communique uniquement avec l'API Gateway</text>
+
+  <rect x="940" y="92" width="520" height="76" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.8"/>
+  <text x="1200" y="120" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">API Gateway — Spring Cloud Gateway (port 8085)</text>
+  <text x="1200" y="139" text-anchor="middle" font-size="11.5" fill="#1e40af">Validation JWT (HMAC-SHA256) · propagation X-User-Id / X-User-Roles · CORS</text>
+  <text x="1200" y="155" text-anchor="middle" font-size="11.5" fill="#1e40af">Routage lb://&lt;service&gt; via Eureka · Circuit Breaker Resilience4j · Swagger agrégé</text>
+
+  <line x1="300" y1="130" x2="378" y2="130" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="339" y="122" text-anchor="middle" font-size="10.5" fill="#475569">HTTPS</text>
+  <line x1="860" y1="130" x2="938" y2="130" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="899" y="122" text-anchor="middle" font-size="10.5" fill="#475569">REST/JSON</text>
+  <text x="899" y="146" text-anchor="middle" font-size="10.5" fill="#475569">Bearer JWT</text>
+
+  <!-- Eureka -->
+  <rect x="1180" y="196" width="280" height="52" rx="12" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="1320" y="218" text-anchor="middle" font-size="13" font-weight="700" fill="#4c1d95">Eureka — Discovery Server (port 5000)</text>
+  <text x="1320" y="236" text-anchor="middle" font-size="11" fill="#5b21b6">Enregistrement et découverte des 8 services</text>
+  <line x1="1320" y1="168" x2="1320" y2="194" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrowFeign)"/>
+
+  <!-- Routes banner -->
+  <rect x="40" y="192" width="1100" height="58" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.4"/>
+  <text x="56" y="213" font-size="11.5" font-weight="700" fill="#065f46">API Gateway → routage lb://&lt;nom-service&gt; (Eureka) + Circuit Breaker ; aucun accès direct du frontend aux microservices</text>
+  <text x="56" y="230" font-size="11" fill="#047857">identity-service · startup-builder-service · brand-studio-service · store-service · order-inventory-service</text>
+  <text x="56" y="245" font-size="11" fill="#047857">marketing-service · analytics-service · ai-assistant-service  (Swagger agrégé : /swagger-ui.html · /v3/api-docs/&lt;service&gt;)</text>
+
+  <!-- Row 1 services -->
+  <g>
+    <rect x="40" y="278" width="320" height="140" rx="12" fill="#f8fafc" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="200" y="303" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Identity &amp; Access — 8082</text>
+    <text x="200" y="322" text-anchor="middle" font-size="11.5" fill="#334155">Comptes, profils, rôles, authentification</text>
+    <text x="200" y="339" text-anchor="middle" font-size="11.5" fill="#334155">POST /api/v1/auth/register · /login · JWT</text>
+    <text x="200" y="356" text-anchor="middle" font-size="11.5" fill="#334155">GET /api/v1/users/me · /api/v1/users/**</text>
+    <rect x="60" y="372" width="280" height="32" rx="8" fill="#e0f2fe" stroke="#0369a1"/>
+    <text x="200" y="386" text-anchor="middle" font-size="10.5" fill="#075985">MySQL · identity_db</text>
+    <text x="200" y="398" text-anchor="middle" font-size="10" fill="#b45309">publie UserRegistered</text>
+  </g>
+  <g>
+    <rect x="390" y="278" width="320" height="140" rx="12" fill="#f8fafc" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="550" y="303" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Startup Builder — 8081</text>
+    <text x="550" y="322" text-anchor="middle" font-size="11.5" fill="#334155">Projets, idées, business plans, objectifs, tâches</text>
+    <text x="550" y="339" text-anchor="middle" font-size="11.5" fill="#334155">/api/projects · /api/ideas · /api/plans</text>
+    <text x="550" y="356" text-anchor="middle" font-size="11.5" fill="#334155">/api/goals · /api/tasks</text>
+    <rect x="410" y="372" width="280" height="32" rx="8" fill="#e0f2fe" stroke="#0369a1"/>
+    <text x="550" y="386" text-anchor="middle" font-size="10.5" fill="#075985">MySQL · startup_db</text>
+    <text x="550" y="398" text-anchor="middle" font-size="10" fill="#b45309">publie ProjectCreated</text>
+  </g>
+  <g>
+    <rect x="740" y="278" width="320" height="140" rx="12" fill="#f8fafc" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="900" y="303" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Brand Studio — 8086</text>
+    <text x="900" y="322" text-anchor="middle" font-size="11.5" fill="#334155">Identité visuelle, palettes, logos, assets</text>
+    <text x="900" y="339" text-anchor="middle" font-size="11.5" fill="#334155">/api/brands/** (CRUD marque + assets)</text>
+    <text x="900" y="356" text-anchor="middle" font-size="11.5" fill="#334155">Génération de noms, slogans, visuels</text>
+    <rect x="760" y="372" width="280" height="32" rx="8" fill="#e0f2fe" stroke="#0369a1"/>
+    <text x="900" y="392" text-anchor="middle" font-size="10.5" fill="#075985">MySQL · brand_db</text>
+  </g>
+  <g>
+    <rect x="1090" y="278" width="320" height="140" rx="12" fill="#f8fafc" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="1250" y="303" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Store Manager — 8083</text>
+    <text x="1250" y="322" text-anchor="middle" font-size="11.5" fill="#334155">Boutiques, catégories, produits, prix</text>
+    <text x="1250" y="339" text-anchor="middle" font-size="11.5" fill="#334155">/stores/** · /products/**</text>
+    <text x="1250" y="356" text-anchor="middle" font-size="11.5" fill="#334155">Catalogue et images produits</text>
+    <rect x="1110" y="372" width="280" height="32" rx="8" fill="#e0f2fe" stroke="#0369a1"/>
+    <text x="1250" y="386" text-anchor="middle" font-size="10.5" fill="#075985">MySQL · store_db</text>
+    <text x="1250" y="398" text-anchor="middle" font-size="10" fill="#b45309">publie ProductCreated</text>
+  </g>
+
+  <!-- Row 2 services -->
+  <g>
+    <rect x="40" y="448" width="320" height="140" rx="12" fill="#f8fafc" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="200" y="473" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Order &amp; Inventory — 8084</text>
+    <text x="200" y="492" text-anchor="middle" font-size="11.5" fill="#334155">Commandes, livraisons, stocks, mouvements</text>
+    <text x="200" y="509" text-anchor="middle" font-size="11.5" fill="#334155">/api/v1/orders · /inventory · /deliveries</text>
+    <text x="200" y="526" text-anchor="middle" font-size="11.5" fill="#334155">/api/v1/stock · /movements</text>
+    <rect x="60" y="542" width="280" height="32" rx="8" fill="#e0f2fe" stroke="#0369a1"/>
+    <text x="200" y="556" text-anchor="middle" font-size="10.5" fill="#075985">MySQL · order_inventory_db</text>
+    <text x="200" y="568" text-anchor="middle" font-size="10" fill="#b45309">publie OrderCreated / StockLow</text>
+  </g>
+  <g>
+    <rect x="390" y="448" width="320" height="140" rx="12" fill="#f8fafc" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="550" y="473" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Marketing Studio — 8088</text>
+    <text x="550" y="492" text-anchor="middle" font-size="11.5" fill="#334155">Campagnes, contenus, publications sociales</text>
+    <text x="550" y="509" text-anchor="middle" font-size="11.5" fill="#334155">/api/v1/campaigns · /contents · /posts</text>
+    <text x="550" y="526" text-anchor="middle" font-size="11.5" fill="#334155">/api/v1/publications · /metrics · /performance</text>
+    <rect x="410" y="542" width="280" height="32" rx="8" fill="#e0f2fe" stroke="#0369a1"/>
+    <text x="550" y="556" text-anchor="middle" font-size="10.5" fill="#075985">MySQL · marketing_db</text>
+    <text x="550" y="568" text-anchor="middle" font-size="10" fill="#b45309">publie PostPublished</text>
+  </g>
+  <g>
+    <rect x="740" y="448" width="320" height="140" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.8"/>
+    <text x="900" y="473" text-anchor="middle" font-size="15" font-weight="700" fill="#14532d">Analytics — 8089</text>
+    <text x="900" y="492" text-anchor="middle" font-size="11.5" fill="#166534">Dashboards, séries de ventes, rapports, KPI</text>
+    <text x="900" y="509" text-anchor="middle" font-size="11.5" fill="#166534">GET /analytics/dashboard · /analytics/sales</text>
+    <text x="900" y="526" text-anchor="middle" font-size="11.5" fill="#166534">CRUD /reports · /dashboards · /metrics</text>
+    <rect x="760" y="542" width="280" height="32" rx="8" fill="#dcfce7" stroke="#15803d"/>
+    <text x="900" y="556" text-anchor="middle" font-size="10.5" fill="#14532d">MySQL · analytics_db (dédiée)</text>
+    <text x="900" y="568" text-anchor="middle" font-size="10" fill="#b45309">consomme 4 événements</text>
+  </g>
+  <g>
+    <rect x="1090" y="448" width="320" height="140" rx="12" fill="#f8fafc" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="1250" y="473" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">AI Assistant — 8087</text>
+    <text x="1250" y="492" text-anchor="middle" font-size="11.5" fill="#334155">Conversations, conseils IA, génération de contenu</text>
+    <text x="1250" y="509" text-anchor="middle" font-size="11.5" fill="#334155">/api/ai/chat · /api/ai/generate · /api/ai/**</text>
+    <text x="1250" y="526" text-anchor="middle" font-size="11.5" fill="#334155">Recommandations contextualisées</text>
+    <rect x="1110" y="542" width="280" height="32" rx="8" fill="#e0f2fe" stroke="#0369a1"/>
+    <text x="1250" y="562" text-anchor="middle" font-size="10.5" fill="#075985">MySQL · ai_assistant_db</text>
+  </g>
+
+  <!-- OpenFeign arrow Analytics -> Startup -->
+  <path d="M 770 448 C 752 438 730 426 712 420" fill="none" stroke="#7c3aed" stroke-width="1.8" marker-end="url(#arrowFeign)"/>
+  <text x="700" y="443" text-anchor="end" font-size="10.5" font-weight="600" fill="#6d28d9">OpenFeign (sync) : GET /api/projects — fallback local</text>
+
+  <!-- RabbitMQ bus -->
+  <rect x="40" y="670" width="1420" height="92" rx="14" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+  <text x="60" y="695" font-size="14" font-weight="700" fill="#78350f">RabbitMQ — bus d'événements asynchrones (exchange tijara360.events) · enveloppe {eventId, type, occurredAt, payload}</text>
+  <text x="60" y="716" font-size="11.5" fill="#92400e">Producteurs : Identity → UserRegistered · Startup Builder → ProjectCreated · Store → ProductCreated · Order &amp; Inventory → OrderCreated, StockLow · Marketing → PostPublished</text>
+  <text x="60" y="735" font-size="11.5" fill="#92400e">Consommateurs : Analytics ← UserRegistered, ProjectCreated, OrderCreated, PostPublished · Order &amp; Inventory ← ProductCreated (crée le stock) · AI Assistant ← StockLow</text>
+  <text x="60" y="752" font-size="11" fill="#92400e">Échanges : RabbitMQ (port 5672, console 15672) — communication fiable et découplée, cohérence éventuelle entre services</text>
+
+  <!-- event arrows from row 2 consumers/producers to bus -->
+  <line x1="200" y1="588" x2="200" y2="668" stroke="#b45309" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrowEvent)"/>
+  <text x="208" y="636" font-size="10" fill="#92400e">OrderCreated · StockLow</text>
+  <line x1="550" y1="588" x2="550" y2="668" stroke="#b45309" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrowEvent)"/>
+  <text x="558" y="636" font-size="10" fill="#92400e">PostPublished</text>
+  <line x1="900" y1="668" x2="900" y2="590" stroke="#b45309" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrowEvent)"/>
+  <text x="908" y="636" font-size="10" fill="#92400e">UserRegistered · ProjectCreated · OrderCreated · PostPublished</text>
+  <line x1="1250" y1="588" x2="1250" y2="668" stroke="#b45309" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrowEvent)"/>
+  <text x="1128" y="636" font-size="10" fill="#92400e">StockLow (consommé)</text>
+
+  <!-- producer arrows from row 1 via gaps to bus -->
+  <path d="M 330 418 L 372 430 L 372 640 L 372 668" fill="none" stroke="#b45309" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#arrowEvent)"/>
+  <path d="M 680 418 L 722 430 L 722 640 L 722 668" fill="none" stroke="#b45309" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#arrowEvent)"/>
+  <path d="M 1300 418 L 1075 432 L 1075 640 L 1075 668" fill="none" stroke="#b45309" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#arrowEvent)"/>
+
+  <!-- Databases -->
+  <rect x="40" y="790" width="1420" height="74" rx="12" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="60" y="814" font-size="14" font-weight="700" fill="#0c4a6e">MySQL 8 — Database per Service (un schéma logique par service)</text>
+  <text x="60" y="834" font-size="11.5" fill="#075985">identity_db · startup_db · brand_db · store_db · order_inventory_db · marketing_db · analytics_db (serveur dédié) · ai_assistant_db — aucun accès direct croisé entre services</text>
+  <text x="60" y="852" font-size="11.5" fill="#075985">Base configurée séparément via l'image officielle MySQL (aucun Dockerfile de base de données) · profils H2 pour les tests · Redis (cache/sessions)</text>
+
+  <!-- Docker compose -->
+  <rect x="40" y="884" width="1420" height="62" rx="12" fill="#f8fafc" stroke="#475569" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <text x="60" y="908" font-size="13.5" font-weight="700" fill="#0f172a">Docker Compose (Backend/docker-compose.yml)</text>
+  <text x="60" y="927" font-size="11.5" fill="#334155">Dockerfile dédié : Frontend Next.js · API Gateway · Discovery Server (Eureka) · les 8 microservices — images officielles MySQL, RabbitMQ, Redis — healthchecks Actuator /actuator/health</text>
+</svg>

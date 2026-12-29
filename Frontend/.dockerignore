@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+coverage
+verify-shots
+.git
+.gitignore
+*.log
+.env*
+!.env.local.example
+README.md
