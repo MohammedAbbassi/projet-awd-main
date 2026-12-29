@@ -1,5 +1,6 @@
 package com.esprit.awd.marketing.controller;
 
+import com.esprit.awd.marketing.dto.PageResponse;
 import com.esprit.awd.marketing.dto.PublicationResponse;
 import com.esprit.awd.marketing.dto.SchedulePublicationRequest;
 import com.esprit.awd.marketing.dto.UpdatePublicationRequest;
@@ -11,10 +12,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,11 +20,16 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 @RestController
-@RequestMapping("/api/v1")
+@RequestMapping({"/api/v1", "/api/marketing"})
 @Tag(name = "Publications Planifiees", description = "Planification, calendrier editorial, publication et annulation des posts sociaux")
 public class PublicationController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id", "scheduledDate", "publishedAt", "status", "createdAt", "updatedAt"
+    );
 
     private final ScheduledPublicationService publicationService;
 
@@ -62,7 +65,7 @@ public class PublicationController {
 
     @GetMapping({"/publications", "/posts"})
     @Operation(summary = "Consulter le calendrier editorial", description = "Liste paginee filtrable par campagne, statut, plateforme et plage de dates")
-    public ResponseEntity<Page<PublicationResponse>> getEditorialCalendar(
+    public ResponseEntity<PageResponse<PublicationResponse>> getEditorialCalendar(
             @RequestParam(required = false) Long campaignId,
             @RequestParam(required = false) PublicationStatus status,
             @RequestParam(required = false) SocialPlatform platform,
@@ -72,8 +75,7 @@ public class PublicationController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "scheduledDate") String sortBy,
             @RequestParam(defaultValue = "asc") String direction) {
-        Sort sort = "desc".equalsIgnoreCase(direction) ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
-        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100), sort);
+        Pageable pageable = PaginationUtils.buildPageable(page, size, sortBy, direction, ALLOWED_SORT_FIELDS, "scheduledDate");
         return ResponseEntity.ok(publicationService.getPublications(campaignId, status, platform, from, to, pageable));
     }
 

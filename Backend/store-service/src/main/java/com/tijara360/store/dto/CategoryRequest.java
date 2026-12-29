@@ -1,3 +1,9 @@
 package com.tijara360.store.dto;
+
 import jakarta.validation.constraints.NotBlank;
-public record CategoryRequest(@NotBlank String name, String description) {}
+import jakarta.validation.constraints.Size;
+
+public record CategoryRequest(
+        @NotBlank @Size(max = 100) String name,
+        @Size(max = 300) String description
+) {}

@@ -26,10 +26,12 @@ public class OrderController {
     }
 
     @PostMapping
-    @Operation(summary = "Creer une commande", description = "Verifie et decremente le stock, calcule le total et publie OrderCreated")
+    @Operation(summary = "Creer une commande", description = "Reserve le stock, calcule le total et publie OrderCreated via Outbox/RabbitMQ")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Commande creee avec succes"),
             @ApiResponse(responseCode = "400", description = "Donnees invalides"),
+            @ApiResponse(responseCode = "401", description = "Non authentifie"),
+            @ApiResponse(responseCode = "403", description = "Acces refuse a la boutique"),
             @ApiResponse(responseCode = "404", description = "Produit absent du stock"),
             @ApiResponse(responseCode = "409", description = "Stock insuffisant")
     })
@@ -41,7 +43,8 @@ public class OrderController {
     @Operation(summary = "Lister les commandes", description = "Retourne la liste paginee des commandes filtree par boutique, statut ou client")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Liste paginee retournee"),
-            @ApiResponse(responseCode = "401", description = "Non authentifie")
+            @ApiResponse(responseCode = "401", description = "Non authentifie"),
+            @ApiResponse(responseCode = "403", description = "Acces refuse a la boutique")
     })
     public ResponseEntity<PagedResponse<OrderResponse>> getOrders(
             @RequestParam(required = false) Long storeId,
@@ -56,10 +59,24 @@ public class OrderController {
     @Operation(summary = "Consulter une commande par identifiant")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Commande trouvee"),
+            @ApiResponse(responseCode = "403", description = "Acces refuse"),
             @ApiResponse(responseCode = "404", description = "Commande introuvable")
     })
     public ResponseEntity<OrderResponse> getOrderById(@PathVariable Long id) {
         return ResponseEntity.ok(orderService.getOrderById(id));
+    }
+
+    @PatchMapping("/{id}")
+    @Operation(summary = "Mettre a jour les informations d'une commande modifiable", description = "Met a jour les coordonnees client ou notes tant que la commande est PENDING ou CONFIRMED")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Commande mise a jour"),
+            @ApiResponse(responseCode = "400", description = "Donnees invalides"),
+            @ApiResponse(responseCode = "404", description = "Commande introuvable"),
+            @ApiResponse(responseCode = "409", description = "Commande non modifiable dans son statut actuel")
+    })
+    public ResponseEntity<OrderResponse> updateOrder(@PathVariable Long id,
+                                                     @Valid @RequestBody UpdateOrderRequest request) {
+        return ResponseEntity.ok(orderService.updateOrder(id, request));
     }
 
     @GetMapping("/{orderId}/items")

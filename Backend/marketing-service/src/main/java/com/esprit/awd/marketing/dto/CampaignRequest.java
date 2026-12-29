@@ -3,6 +3,7 @@ package com.esprit.awd.marketing.dto;
 import com.esprit.awd.marketing.entity.CampaignStatus;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -10,6 +11,7 @@ import java.time.LocalDate;
 
 public class CampaignRequest {
 
+    @Positive(message = "storeId doit etre strictement positif")
     private Long storeId;
 
     @NotBlank(message = "Le nom de la campagne est obligatoire")

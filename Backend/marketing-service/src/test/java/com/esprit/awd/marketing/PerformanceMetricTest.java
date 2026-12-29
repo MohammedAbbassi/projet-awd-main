@@ -26,4 +26,11 @@ class PerformanceMetricTest {
         assertThrows(IllegalArgumentException.class, () -> metric.updateMetric(100, 5, -1, 0));
         assertThrows(IllegalArgumentException.class, () -> metric.updateMetric(100, 5, 1, -2));
     }
+
+    @Test
+    void calculateEngagementAvoidsIntegerOverflowOnLargeCounts() {
+        PerformanceMetric metric = new PerformanceMetric();
+        metric.updateMetric(Integer.MAX_VALUE, Integer.MAX_VALUE, 100, 100);
+        assertEquals(100.0, metric.getEngagementRate());
+    }
 }

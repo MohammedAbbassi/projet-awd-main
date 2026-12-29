@@ -12,6 +12,7 @@ public class CampaignPerformanceResponse {
     private long totalPublications;
     private long publishedCount;
     private long scheduledCount;
+    private long failedCount;
     private long cancelledCount;
     private long totalReach;
     private long totalLikes;
@@ -34,6 +35,8 @@ public class CampaignPerformanceResponse {
     public void setPublishedCount(long publishedCount) { this.publishedCount = publishedCount; }
     public long getScheduledCount() { return scheduledCount; }
     public void setScheduledCount(long scheduledCount) { this.scheduledCount = scheduledCount; }
+    public long getFailedCount() { return failedCount; }
+    public void setFailedCount(long failedCount) { this.failedCount = failedCount; }
     public long getCancelledCount() { return cancelledCount; }
     public void setCancelledCount(long cancelledCount) { this.cancelledCount = cancelledCount; }
     public long getTotalReach() { return totalReach; }

@@ -1,15 +1,15 @@
 package com.esprit.awd.marketing.service;
 
-import com.esprit.awd.marketing.dto.MarketingMapper;
+import com.esprit.awd.marketing.dto.PageResponse;
 import com.esprit.awd.marketing.dto.PublicationResponse;
 import com.esprit.awd.marketing.dto.SchedulePublicationRequest;
 import com.esprit.awd.marketing.dto.UpdatePublicationRequest;
 import com.esprit.awd.marketing.entity.*;
-import com.esprit.awd.marketing.event.MarketingEventPublisher;
 import com.esprit.awd.marketing.exception.BadRequestException;
 import com.esprit.awd.marketing.exception.BusinessConflictException;
 import com.esprit.awd.marketing.exception.ResourceNotFoundException;
 import com.esprit.awd.marketing.integration.SocialMediaIntegrationClient;
+import com.esprit.awd.marketing.mapper.MarketingMapper;
 import com.esprit.awd.marketing.repository.MarketingContentRepository;
 import com.esprit.awd.marketing.repository.ScheduledPublicationRepository;
 import com.esprit.awd.marketing.security.SecurityUtils;
@@ -18,7 +18,6 @@ import jakarta.persistence.criteria.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -42,11 +41,14 @@ public class ScheduledPublicationService {
     private final SocialAccountService socialAccountService;
     private final SecurityUtils securityUtils;
     private final MarketingMapper mapper;
-    private final MarketingEventPublisher eventPublisher;
+    private final PublicationDispatchExecutor dispatchExecutor;
     private final SocialMediaIntegrationClient socialIntegrationClient;
 
     @Value("${marketing.scheduler.enabled:true}")
     private boolean schedulerEnabled;
+
+    @Value("${marketing.scheduler.stale-publishing-seconds:300}")
+    private long stalePublishingSeconds;
 
     public ScheduledPublicationService(ScheduledPublicationRepository publicationRepository,
                                        MarketingContentRepository contentRepository,
@@ -55,7 +57,7 @@ public class ScheduledPublicationService {
                                        SocialAccountService socialAccountService,
                                        SecurityUtils securityUtils,
                                        MarketingMapper mapper,
-                                       MarketingEventPublisher eventPublisher,
+                                       PublicationDispatchExecutor dispatchExecutor,
                                        SocialMediaIntegrationClient socialIntegrationClient) {
         this.publicationRepository = publicationRepository;
         this.contentRepository = contentRepository;
@@ -64,7 +66,7 @@ public class ScheduledPublicationService {
         this.socialAccountService = socialAccountService;
         this.securityUtils = securityUtils;
         this.mapper = mapper;
-        this.eventPublisher = eventPublisher;
+        this.dispatchExecutor = dispatchExecutor;
         this.socialIntegrationClient = socialIntegrationClient;
     }
 
@@ -80,7 +82,7 @@ public class ScheduledPublicationService {
 
         MarketingContentService.validateMediaUrl(request.getMediaUrl());
         MarketingContent content = resolveContent(campaign, request);
-        SocialAccount socialAccount = resolveSocialAccount(campaign.getOwnerEmail(), request);
+        SocialAccount socialAccount = resolveSocialAccount(campaign, request);
 
         ScheduledPublication publication = new ScheduledPublication();
         publication.setCampaign(campaign);
@@ -109,12 +111,12 @@ public class ScheduledPublicationService {
     }
 
     @Transactional(readOnly = true)
-    public Page<PublicationResponse> getPublications(Long campaignId,
-                                                     PublicationStatus status,
-                                                     SocialPlatform platform,
-                                                     LocalDateTime from,
-                                                     LocalDateTime to,
-                                                     Pageable pageable) {
+    public PageResponse<PublicationResponse> getPublications(Long campaignId,
+                                                             PublicationStatus status,
+                                                             SocialPlatform platform,
+                                                             LocalDateTime from,
+                                                             LocalDateTime to,
+                                                             Pageable pageable) {
         String currentEmail = securityUtils.getCurrentUserEmail();
         boolean isAdmin = securityUtils.isAdmin();
 
@@ -144,7 +146,7 @@ public class ScheduledPublicationService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        return publicationRepository.findAll(spec, pageable).map(mapper::toPublicationResponse);
+        return mapper.toPageResponse(publicationRepository.findAll(spec, pageable), mapper::toPublicationResponse);
     }
 
     @Transactional(readOnly = true)
@@ -155,8 +157,10 @@ public class ScheduledPublicationService {
     @Transactional
     public PublicationResponse updatePublication(Long id, UpdatePublicationRequest request) {
         ScheduledPublication publication = getOwnedPublicationEntity(id);
-        if (publication.getStatus() == PublicationStatus.PUBLISHED || publication.getStatus() == PublicationStatus.CANCELLED) {
-            throw new BusinessConflictException("Impossible de modifier une publication deja publiee ou annulee");
+        if (publication.getStatus() == PublicationStatus.PUBLISHED
+                || publication.getStatus() == PublicationStatus.PUBLISHING
+                || publication.getStatus() == PublicationStatus.CANCELLED) {
+            throw new BusinessConflictException("Impossible de modifier une publication deja publiee, en cours de diffusion ou annulee");
         }
 
         LocalDateTime newDate = request.resolveScheduledDate();
@@ -166,9 +170,7 @@ public class ScheduledPublicationService {
         }
         if (request.getSocialAccountId() != null) {
             SocialAccount account = socialAccountService.getOwnedSocialAccountEntity(request.getSocialAccountId());
-            if (!Boolean.TRUE.equals(account.getConnected())) {
-                throw new BusinessConflictException("Le compte social selectionne est deconnecte");
-            }
+            validateSocialAccountForCampaign(account, publication.getCampaign());
             publication.setSocialAccount(account);
         }
         if (request.getContentId() != null) {
@@ -185,21 +187,9 @@ public class ScheduledPublicationService {
         return mapper.toPublicationResponse(publicationRepository.save(publication));
     }
 
-    @Transactional
     public PublicationResponse publishPublication(Long id) {
-        ScheduledPublication publication = getOwnedPublicationEntity(id);
-        if (publication.getStatus() == PublicationStatus.PUBLISHED) {
-            throw new BusinessConflictException("Cette publication est deja publiee");
-        }
-        if (publication.getStatus() == PublicationStatus.CANCELLED) {
-            throw new BusinessConflictException("Impossible de publier une publication annulee");
-        }
-        if (!Boolean.TRUE.equals(publication.getSocialAccount().getConnected())) {
-            throw new BusinessConflictException("Le compte social cible est deconnecte : impossible de publier");
-        }
-
-        executeDispatchAndPersist(publication);
-        return mapper.toPublicationResponse(publication);
+        ScheduledPublication claimed = dispatchExecutor.claimForManualPublish(id);
+        return dispatchAndComplete(claimed).response();
     }
 
     @Transactional
@@ -207,6 +197,9 @@ public class ScheduledPublicationService {
         ScheduledPublication publication = getOwnedPublicationEntity(id);
         if (publication.getStatus() == PublicationStatus.PUBLISHED) {
             throw new BusinessConflictException("Impossible d'annuler une publication deja publiee");
+        }
+        if (publication.getStatus() == PublicationStatus.PUBLISHING) {
+            throw new BusinessConflictException("Impossible d'annuler une publication en cours de diffusion");
         }
         if (publication.getStatus() == PublicationStatus.CANCELLED) {
             throw new BusinessConflictException("Cette publication est deja annulee");
@@ -219,11 +212,13 @@ public class ScheduledPublicationService {
     @Transactional
     public void deletePublication(Long id) {
         ScheduledPublication publication = getOwnedPublicationEntity(id);
+        if (publication.getStatus() == PublicationStatus.PUBLISHING) {
+            throw new BusinessConflictException("Impossible de supprimer une publication en cours de diffusion");
+        }
         publicationRepository.delete(publication);
     }
 
     @Scheduled(fixedDelayString = "${marketing.scheduler.fixed-delay-ms:60000}")
-    @Transactional
     public void processDuePublications() {
         if (!schedulerEnabled) {
             return;
@@ -234,40 +229,38 @@ public class ScheduledPublicationService {
         }
     }
 
-    @Transactional
     public int publishDueScheduledPublications() {
-        List<ScheduledPublication> duePosts = publicationRepository.findByStatusAndScheduledDateLessThanEqual(
+        int recovered = dispatchExecutor.recoverStalePublishing(LocalDateTime.now().minusSeconds(stalePublishingSeconds));
+        if (recovered > 0) {
+            log.warn("Scheduler Marketing : {} publication(s) bloquee(s) en etat PUBLISHING marquee(s) FAILED", recovered);
+        }
+
+        List<Long> dueIds = publicationRepository.findDueIdsForPublishing(
                 PublicationStatus.SCHEDULED, LocalDateTime.now());
         int publishedCount = 0;
-        for (ScheduledPublication post : duePosts) {
-            if (!Boolean.TRUE.equals(post.getSocialAccount().getConnected())) {
-                post.markFailed("Compte social deconnecte au moment de la diffusion");
-                publicationRepository.save(post);
-                log.warn("Publication {} marquee FAILED car le compte social {} est deconnecte",
-                        post.getId(), post.getSocialAccount().getId());
+        for (Long id : dueIds) {
+            ScheduledPublication claimed = dispatchExecutor.claimDuePublication(id);
+            if (claimed == null) {
                 continue;
             }
-            if (executeDispatchAndPersist(post)) {
+            if (dispatchAndComplete(claimed).published()) {
                 publishedCount++;
             }
         }
         return publishedCount;
     }
 
-    private boolean executeDispatchAndPersist(ScheduledPublication publication) {
-        SocialMediaIntegrationClient.DispatchResult result = socialIntegrationClient.publish(publication);
-        if (!result.success()) {
-            publication.markFailed(result.message());
-            publicationRepository.save(publication);
-            log.warn("Echec de diffusion de la publication {} sur {} : {}",
-                    publication.getId(), publication.getSocialAccount().getPlatform(), result.message());
-            return false;
+    private PublicationDispatchExecutor.CompletionResult dispatchAndComplete(ScheduledPublication claimed) {
+        SocialMediaIntegrationClient.DispatchResult result;
+        try {
+            result = socialIntegrationClient.publish(claimed);
+        } catch (RuntimeException ex) {
+            log.error("Erreur technique lors de la diffusion de la publication {} : {}", claimed.getId(), ex.getMessage(), ex);
+            result = new SocialMediaIntegrationClient.DispatchResult(
+                    false, null, "Erreur technique de diffusion : " + ex.getMessage(), false
+            );
         }
-        publication.setExternalPostId(result.externalPostId());
-        publication.publishContent();
-        ScheduledPublication saved = publicationRepository.save(publication);
-        eventPublisher.enqueuePostPublished(saved);
-        return true;
+        return dispatchExecutor.completeDispatch(claimed.getId(), result);
     }
 
     public ScheduledPublication getOwnedPublicationEntity(Long id) {
@@ -319,17 +312,26 @@ public class ScheduledPublicationService {
         throw new BadRequestException("contentId ou content doit etre fourni pour planifier une publication");
     }
 
-    private SocialAccount resolveSocialAccount(String ownerEmail, SchedulePublicationRequest request) {
+    private SocialAccount resolveSocialAccount(MarketingCampaign campaign, SchedulePublicationRequest request) {
         if (request.getSocialAccountId() != null) {
             SocialAccount account = socialAccountService.getOwnedSocialAccountEntity(request.getSocialAccountId());
-            if (!Boolean.TRUE.equals(account.getConnected())) {
-                throw new BusinessConflictException("Le compte social specifie est deconnecte");
-            }
+            validateSocialAccountForCampaign(account, campaign);
             return account;
         }
         if (request.getPlatform() != null) {
-            return socialAccountService.findOrAutoConnectForPlatform(ownerEmail, request.getPlatform(), request.getAccountName());
+            return socialAccountService.findOrAutoConnectForPlatform(
+                    campaign.getOwnerEmail(), request.getPlatform(), request.getAccountName());
         }
         throw new BadRequestException("socialAccountId ou platform doit etre fourni pour planifier une publication");
+    }
+
+    private void validateSocialAccountForCampaign(SocialAccount account, MarketingCampaign campaign) {
+        if (!account.getOwnerEmail().equalsIgnoreCase(campaign.getOwnerEmail())) {
+            throw new BusinessConflictException(
+                    "Isolation vendeur : le compte social specifie doit appartenir au proprietaire de la campagne");
+        }
+        if (!Boolean.TRUE.equals(account.getConnected())) {
+            throw new BusinessConflictException("Le compte social selectionne est deconnecte");
+        }
     }
 }

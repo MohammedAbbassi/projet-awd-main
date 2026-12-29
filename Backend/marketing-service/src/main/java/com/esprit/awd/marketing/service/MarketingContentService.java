@@ -1,23 +1,28 @@
 package com.esprit.awd.marketing.service;
 
+import com.esprit.awd.marketing.dto.ContentPatchRequest;
 import com.esprit.awd.marketing.dto.ContentRequest;
 import com.esprit.awd.marketing.dto.ContentResponse;
-import com.esprit.awd.marketing.dto.MarketingMapper;
+import com.esprit.awd.marketing.dto.PageResponse;
 import com.esprit.awd.marketing.entity.ContentType;
 import com.esprit.awd.marketing.entity.MarketingCampaign;
 import com.esprit.awd.marketing.entity.MarketingContent;
 import com.esprit.awd.marketing.exception.BadRequestException;
 import com.esprit.awd.marketing.exception.BusinessConflictException;
 import com.esprit.awd.marketing.exception.ResourceNotFoundException;
+import com.esprit.awd.marketing.mapper.MarketingMapper;
 import com.esprit.awd.marketing.repository.MarketingContentRepository;
 import com.esprit.awd.marketing.repository.ScheduledPublicationRepository;
 import com.esprit.awd.marketing.security.SecurityUtils;
-import org.springframework.data.domain.Page;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -67,12 +72,36 @@ public class MarketingContentService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ContentResponse> getMyContents(Pageable pageable) {
-        if (securityUtils.isAdmin()) {
-            return contentRepository.findAll(pageable).map(mapper::toContentResponse);
-        }
-        return contentRepository.findByCampaignOwnerEmailIgnoreCase(securityUtils.getCurrentUserEmail(), pageable)
-                .map(mapper::toContentResponse);
+    public PageResponse<ContentResponse> getMyContents(Long campaignId,
+                                                     ContentType contentType,
+                                                     String search,
+                                                     Pageable pageable) {
+        String currentEmail = securityUtils.getCurrentUserEmail();
+        boolean isAdmin = securityUtils.isAdmin();
+
+        Specification<MarketingContent> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            Join<MarketingContent, MarketingCampaign> campaignJoin = root.join("campaign");
+            if (!isAdmin) {
+                predicates.add(cb.equal(cb.lower(campaignJoin.get("ownerEmail")), currentEmail.toLowerCase()));
+            }
+            if (campaignId != null) {
+                predicates.add(cb.equal(campaignJoin.get("id"), campaignId));
+            }
+            if (contentType != null) {
+                predicates.add(cb.equal(root.get("contentType"), contentType));
+            }
+            if (search != null && !search.isBlank()) {
+                String pattern = "%" + search.trim().toLowerCase() + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("title")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("description"), "")), pattern)
+                ));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        return mapper.toPageResponse(contentRepository.findAll(spec, pageable), mapper::toContentResponse);
     }
 
     @Transactional(readOnly = true)
@@ -90,6 +119,24 @@ public class MarketingContentService {
                 normalizeUrl(request.getMediaUrl()),
                 request.getContentType()
         );
+        return mapper.toContentResponse(contentRepository.save(content));
+    }
+
+    @Transactional
+    public ContentResponse patchContent(Long id, ContentPatchRequest request) {
+        if (request.getMediaUrl() != null) {
+            validateMediaUrl(request.getMediaUrl());
+        }
+        MarketingContent content = getOwnedContentEntity(id);
+        if (request.getTitle() != null && request.getTitle().isBlank()) {
+            throw new BadRequestException("Le titre du contenu ne peut pas etre vide");
+        }
+        String nextTitle = request.getTitle() != null ? request.getTitle().trim() : content.getTitle();
+        String nextDescription = request.getDescription() != null ? request.getDescription() : content.getDescription();
+        String nextMediaUrl = request.getMediaUrl() != null ? normalizeUrl(request.getMediaUrl()) : content.getMediaUrl();
+        ContentType nextType = request.getContentType() != null ? request.getContentType() : content.getContentType();
+
+        content.editContent(nextTitle, nextDescription, nextMediaUrl, nextType);
         return mapper.toContentResponse(contentRepository.save(content));
     }
 

@@ -19,6 +19,7 @@ public class OrderInventoryMapper {
         response.setCustomerEmail(order.getCustomerEmail());
         response.setCustomerPhone(order.getCustomerPhone());
         response.setOrderDate(order.getOrderDate());
+        response.setCreatedAt(order.getCreatedAt());
         response.setUpdatedAt(order.getUpdatedAt());
         response.setTotal(order.getTotalAmount());
         response.setStatus(order.getStatus());
@@ -56,6 +57,7 @@ public class OrderInventoryMapper {
         response.setAddress(delivery.getAddress());
         response.setCity(delivery.getCity());
         response.setCountry(delivery.getCountry());
+        response.setEstimatedDeliveryDate(delivery.getEstimatedDeliveryDate());
         response.setDeliveryDate(delivery.getDeliveryDate());
         response.setStatus(delivery.getStatus());
         response.setTrackingNumber(delivery.getTrackingNumber());
@@ -72,6 +74,8 @@ public class OrderInventoryMapper {
         response.setStoreId(inventory.getStoreId());
         response.setSku(inventory.getSku());
         response.setQuantityAvailable(inventory.getQuantityAvailable());
+        response.setQuantityReserved(inventory.getQuantityReserved());
+        response.setTotalQuantity(inventory.getTotalQuantity());
         response.setMinimumQuantity(inventory.getMinimumQuantity());
         response.setLowStock(inventory.checkLowStock());
         response.setUnitPrice(inventory.getUnitPrice());
@@ -83,6 +87,7 @@ public class OrderInventoryMapper {
         StockMovementResponse response = new StockMovementResponse();
         response.setId(movement.getId());
         if (movement.getInventory() != null) {
+            response.setInventoryId(movement.getInventory().getId());
             response.setProductId(movement.getInventory().getProductId());
         }
         response.setMovementType(movement.getMovementType());
@@ -90,6 +95,7 @@ public class OrderInventoryMapper {
         response.setPreviousQuantity(movement.getPreviousQuantity());
         response.setNewQuantity(movement.getNewQuantity());
         response.setMovementDate(movement.getMovementDate());
+        response.setCreatedAt(movement.getCreatedAt());
         response.setReason(movement.getReason());
         response.setReferenceId(movement.getReferenceId());
         return response;

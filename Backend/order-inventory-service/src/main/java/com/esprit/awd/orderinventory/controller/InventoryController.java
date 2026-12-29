@@ -29,6 +29,7 @@ public class InventoryController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Stock cree"),
             @ApiResponse(responseCode = "400", description = "Donnees invalides"),
+            @ApiResponse(responseCode = "403", description = "Acces refuse"),
             @ApiResponse(responseCode = "409", description = "Stock deja existant pour ce produit")
     })
     public ResponseEntity<InventoryResponse> createInventory(@Valid @RequestBody CreateInventoryRequest request) {
@@ -50,8 +51,28 @@ public class InventoryController {
         return ResponseEntity.ok(inventoryService.getLowStockItems(storeId));
     }
 
+    @GetMapping("/inventory/product/{productId}")
+    @Operation(summary = "Consulter le stock par productId")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Stock trouve"),
+            @ApiResponse(responseCode = "404", description = "Stock introuvable")
+    })
+    public ResponseEntity<InventoryResponse> getByProduct(@PathVariable Long productId) {
+        return ResponseEntity.ok(inventoryService.getByProductId(productId));
+    }
+
+    @GetMapping("/inventory/item/{id}")
+    @Operation(summary = "Consulter un enregistrement de stock par son identifiant interne")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Stock trouve"),
+            @ApiResponse(responseCode = "404", description = "Stock introuvable")
+    })
+    public ResponseEntity<InventoryResponse> getByInventoryId(@PathVariable Long id) {
+        return ResponseEntity.ok(inventoryService.getById(id));
+    }
+
     @GetMapping("/inventory/{productId}")
-    @Operation(summary = "Consulter le stock d'un produit")
+    @Operation(summary = "Consulter le stock d'un produit (compatibilite productId)")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Stock trouve"),
             @ApiResponse(responseCode = "404", description = "Stock introuvable")
@@ -79,7 +100,7 @@ public class InventoryController {
             @ApiResponse(responseCode = "201", description = "Mouvement enregistre"),
             @ApiResponse(responseCode = "400", description = "Donnees invalides"),
             @ApiResponse(responseCode = "404", description = "Produit introuvable"),
-            @ApiResponse(responseCode = "409", description = "Stock insuffisant")
+            @ApiResponse(responseCode = "409", description = "Stock insuffisant ou reference dupliquee")
     })
     public ResponseEntity<StockMovementResponse> recordMovement(
             @PathVariable Long productId,
@@ -102,6 +123,20 @@ public class InventoryController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(inventoryService.getAllMovements(page, size));
+    }
+
+    @PatchMapping("/inventory/{productId}")
+    @Operation(summary = "Mettre a jour le stock d'un produit", description = "Definit le niveau de stock d'un produit et enregistre le mouvement")
+    public ResponseEntity<InventoryResponse> patchStock(@PathVariable Long productId,
+                                                        @Valid @RequestBody UpdateStockRequest request) {
+        return ResponseEntity.ok(inventoryService.updateStock(productId, request));
+    }
+
+    @PostMapping("/inventory/{productId}/adjust")
+    @Operation(summary = "Ajuster le stock d'un produit (+/-)")
+    public ResponseEntity<InventoryResponse> adjustInventoryStock(@PathVariable Long productId,
+                                                                  @Valid @RequestBody AdjustStockRequest request) {
+        return ResponseEntity.ok(inventoryService.adjustStock(productId, request));
     }
 
     @PutMapping("/stock/{productId}")

@@ -4,15 +4,18 @@ import com.esprit.awd.orderinventory.dto.DeliveryRequest;
 import com.esprit.awd.orderinventory.dto.DeliveryResponse;
 import com.esprit.awd.orderinventory.dto.PagedResponse;
 import com.esprit.awd.orderinventory.dto.UpdateDeliveryStatusRequest;
+import com.esprit.awd.orderinventory.event.OrderEventPublisher;
 import com.esprit.awd.orderinventory.exception.DuplicateResourceException;
 import com.esprit.awd.orderinventory.exception.InvalidStateTransitionException;
 import com.esprit.awd.orderinventory.exception.ResourceNotFoundException;
 import com.esprit.awd.orderinventory.model.Delivery;
 import com.esprit.awd.orderinventory.model.DeliveryStatus;
 import com.esprit.awd.orderinventory.model.Order;
+import com.esprit.awd.orderinventory.model.OrderItem;
 import com.esprit.awd.orderinventory.model.OrderStatus;
 import com.esprit.awd.orderinventory.repository.DeliveryRepository;
 import com.esprit.awd.orderinventory.repository.OrderRepository;
+import com.esprit.awd.orderinventory.security.StoreAuthorizationService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,20 +30,30 @@ public class DeliveryService {
 
     private final DeliveryRepository deliveryRepository;
     private final OrderRepository orderRepository;
+    private final InventoryService inventoryService;
+    private final OrderEventPublisher eventPublisher;
     private final OrderInventoryMapper mapper;
+    private final StoreAuthorizationService authorizationService;
 
     public DeliveryService(DeliveryRepository deliveryRepository,
                            OrderRepository orderRepository,
-                           OrderInventoryMapper mapper) {
+                           InventoryService inventoryService,
+                           OrderEventPublisher eventPublisher,
+                           OrderInventoryMapper mapper,
+                           StoreAuthorizationService authorizationService) {
         this.deliveryRepository = deliveryRepository;
         this.orderRepository = orderRepository;
+        this.inventoryService = inventoryService;
+        this.eventPublisher = eventPublisher;
         this.mapper = mapper;
+        this.authorizationService = authorizationService;
     }
 
     @Transactional
     public DeliveryResponse createDelivery(Long orderId, DeliveryRequest request) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Commande introuvable : " + orderId));
+        authorizationService.verifyOrderAccess(order);
 
         if (order.getStatus() == OrderStatus.CANCELLED) {
             throw new InvalidStateTransitionException("Impossible de creer une livraison pour une commande annulee");
@@ -62,7 +75,8 @@ public class DeliveryService {
                 request.getCity(),
                 request.getCountry(),
                 request.getCarrier(),
-                trackingNumber
+                trackingNumber,
+                request.getEstimatedDeliveryDate()
         );
     }
 
@@ -70,6 +84,7 @@ public class DeliveryService {
     public DeliveryResponse getById(Long deliveryId) {
         Delivery delivery = deliveryRepository.findById(deliveryId)
                 .orElseThrow(() -> new ResourceNotFoundException("Livraison introuvable : " + deliveryId));
+        authorizationService.verifyOrderAccess(delivery.getOrder());
         return mapper.toDeliveryResponse(delivery);
     }
 
@@ -77,6 +92,7 @@ public class DeliveryService {
     public DeliveryResponse getByOrderId(Long orderId) {
         Delivery delivery = deliveryRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Livraison introuvable pour la commande " + orderId));
+        authorizationService.verifyOrderAccess(delivery.getOrder());
         return mapper.toDeliveryResponse(delivery);
     }
 
@@ -84,6 +100,7 @@ public class DeliveryService {
     public DeliveryResponse trackByNumber(String trackingNumber) {
         Delivery delivery = deliveryRepository.findByTrackingNumber(trackingNumber)
                 .orElseThrow(() -> new ResourceNotFoundException("Aucun suivi trouve pour le numero " + trackingNumber));
+        authorizationService.verifyOrderAccess(delivery.getOrder());
         return mapper.toDeliveryResponse(delivery);
     }
 
@@ -101,6 +118,9 @@ public class DeliveryService {
         Delivery delivery = deliveryRepository.findById(deliveryId)
                 .orElseThrow(() -> new ResourceNotFoundException("Livraison introuvable : " + deliveryId));
 
+        Order order = delivery.getOrder();
+        authorizationService.verifyOrderAccess(order);
+
         DeliveryStatus currentStatus = delivery.getStatus();
         DeliveryStatus targetStatus = request.getStatus();
 
@@ -110,7 +130,6 @@ public class DeliveryService {
             );
         }
 
-        Order order = delivery.getOrder();
         if (order != null && order.getStatus() == OrderStatus.CANCELLED) {
             throw new InvalidStateTransitionException("Impossible de modifier la livraison d'une commande annulee");
         }
@@ -124,14 +143,31 @@ public class DeliveryService {
         }
 
         if (order != null) {
-            if (targetStatus == DeliveryStatus.IN_TRANSIT && order.getStatus() != OrderStatus.DELIVERED) {
+            OrderStatus previousOrderStatus = order.getStatus();
+            if (targetStatus == DeliveryStatus.IN_TRANSIT
+                    && previousOrderStatus != OrderStatus.SHIPPED
+                    && previousOrderStatus != OrderStatus.DELIVERED) {
+                commitReservedStockIfNeeded(order);
                 order.updateStatus(OrderStatus.SHIPPED);
-            } else if (targetStatus == DeliveryStatus.DELIVERED) {
+                eventPublisher.publishOrderStatusUpdated(order, previousOrderStatus);
+            } else if (targetStatus == DeliveryStatus.DELIVERED && previousOrderStatus != OrderStatus.DELIVERED) {
+                commitReservedStockIfNeeded(order);
                 order.updateStatus(OrderStatus.DELIVERED);
+                eventPublisher.publishOrderStatusUpdated(order, previousOrderStatus);
             }
         }
 
         Delivery saved = deliveryRepository.save(delivery);
         return mapper.toDeliveryResponse(saved);
+    }
+
+    private void commitReservedStockIfNeeded(Order order) {
+        if (order.getStatus() == OrderStatus.PENDING
+                || order.getStatus() == OrderStatus.CONFIRMED
+                || order.getStatus() == OrderStatus.PROCESSING) {
+            for (OrderItem item : order.getItems()) {
+                inventoryService.commitReservedForOrder(item.getProductId(), item.getQuantity(), order.getOrderNumber());
+            }
+        }
     }
 }

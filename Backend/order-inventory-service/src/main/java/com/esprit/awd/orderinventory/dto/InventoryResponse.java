@@ -10,6 +10,8 @@ public class InventoryResponse {
     private Long storeId;
     private String sku;
     private Integer quantityAvailable;
+    private Integer quantityReserved;
+    private Integer totalQuantity;
     private Integer minimumQuantity;
     private boolean lowStock;
     private BigDecimal unitPrice;
@@ -53,6 +55,22 @@ public class InventoryResponse {
 
     public void setQuantityAvailable(Integer quantityAvailable) {
         this.quantityAvailable = quantityAvailable;
+    }
+
+    public Integer getQuantityReserved() {
+        return quantityReserved;
+    }
+
+    public void setQuantityReserved(Integer quantityReserved) {
+        this.quantityReserved = quantityReserved;
+    }
+
+    public Integer getTotalQuantity() {
+        return totalQuantity;
+    }
+
+    public void setTotalQuantity(Integer totalQuantity) {
+        this.totalQuantity = totalQuantity;
     }
 
     public Integer getMinimumQuantity() {

@@ -1,5 +1,11 @@
-target
-data
+target/
+data/
+.mvn/
+*.mv.db
+*.trace.db
 *.log
-.idea
-.vscode
+.env
+.env.*
+!.env.example
+.git/
+.idea/

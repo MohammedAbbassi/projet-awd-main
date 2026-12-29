@@ -4,6 +4,7 @@ import com.esprit.awd.marketing.dto.*;
 import com.esprit.awd.marketing.entity.*;
 import com.esprit.awd.marketing.exception.BusinessConflictException;
 import com.esprit.awd.marketing.exception.ResourceNotFoundException;
+import com.esprit.awd.marketing.mapper.MarketingMapper;
 import com.esprit.awd.marketing.repository.MarketingCampaignRepository;
 import com.esprit.awd.marketing.repository.PerformanceMetricRepository;
 import com.esprit.awd.marketing.repository.ScheduledPublicationRepository;
@@ -63,12 +64,27 @@ public class PerformanceMetricService {
 
     @Transactional
     public PerformanceMetricResponse updateMetrics(Long metricId, PerformanceMetricRequest request) {
+        PerformanceMetric metric = getOwnedMetricEntity(metricId);
+        metric.updateMetric(request.getReach(), request.getLikes(), request.getComments(), request.getShares());
+        return mapper.toMetricResponse(metricRepository.save(metric));
+    }
+
+    @Transactional(readOnly = true)
+    public PerformanceMetricResponse getMetricById(Long metricId) {
+        return mapper.toMetricResponse(getOwnedMetricEntity(metricId));
+    }
+
+    @Transactional
+    public void deleteMetrics(Long metricId) {
+        PerformanceMetric metric = getOwnedMetricEntity(metricId);
+        metricRepository.delete(metric);
+    }
+
+    private PerformanceMetric getOwnedMetricEntity(Long metricId) {
         PerformanceMetric metric = metricRepository.findById(metricId)
                 .orElseThrow(() -> new ResourceNotFoundException("Metrique de performance introuvable : id=" + metricId));
         securityUtils.assertOwnership(metric.getPublication().getCampaign().getOwnerEmail());
-
-        metric.updateMetric(request.getReach(), request.getLikes(), request.getComments(), request.getShares());
-        return mapper.toMetricResponse(metricRepository.save(metric));
+        return metric;
     }
 
     @Transactional(readOnly = true)
@@ -94,6 +110,7 @@ public class PerformanceMetricService {
         response.setTotalPublications(publications.size());
         response.setPublishedCount(countByStatus(publications, PublicationStatus.PUBLISHED));
         response.setScheduledCount(countByStatus(publications, PublicationStatus.SCHEDULED));
+        response.setFailedCount(countByStatus(publications, PublicationStatus.FAILED));
         response.setCancelledCount(countByStatus(publications, PublicationStatus.CANCELLED));
         response.setTotalReach(stats.totalReach);
         response.setTotalLikes(stats.totalLikes);

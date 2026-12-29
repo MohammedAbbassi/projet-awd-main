@@ -1,12 +1,19 @@
-package com.esprit.awd.marketing.dto;
+package com.esprit.awd.marketing.mapper;
 
+import com.esprit.awd.marketing.dto.*;
 import com.esprit.awd.marketing.entity.*;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
+import java.util.function.Function;
 
 @Component
 public class MarketingMapper {
+
+    public <E, D> PageResponse<D> toPageResponse(Page<E> page, Function<E, D> elementMapper) {
+        return PageResponse.from(page.map(elementMapper));
+    }
 
     public CampaignResponse toCampaignResponse(MarketingCampaign campaign) {
         CampaignResponse dto = new CampaignResponse();

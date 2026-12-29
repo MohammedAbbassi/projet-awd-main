@@ -1,5 +1,6 @@
 package com.tijara360.store.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 
@@ -12,6 +13,7 @@ public class Category {
     private String name;
     @Column(length=300)
     private String description;
+    @JsonIgnore
     @ManyToOne(fetch=FetchType.LAZY, optional=false)
     @JoinColumn(name="store_id", nullable=false)
     private Store store;

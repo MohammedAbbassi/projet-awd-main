@@ -40,6 +40,10 @@ public class ScheduledPublication {
 
     private String externalPostId;
 
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -92,6 +96,12 @@ public class ScheduledPublication {
         this.status = PublicationStatus.CANCELLED;
     }
 
+    public void markPublishing() {
+        this.status = PublicationStatus.PUBLISHING;
+        this.lastAttemptAt = LocalDateTime.now();
+        this.failureReason = null;
+    }
+
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now();
@@ -127,6 +137,7 @@ public class ScheduledPublication {
     public void setFailureReason(String failureReason) { this.failureReason = failureReason; }
     public String getExternalPostId() { return externalPostId; }
     public void setExternalPostId(String externalPostId) { this.externalPostId = externalPostId; }
+    public Long getVersion() { return version; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public MarketingCampaign getCampaign() { return campaign; }
